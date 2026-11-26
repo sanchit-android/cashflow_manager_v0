@@ -27,16 +27,16 @@ const $ = (sel) => root.querySelector(sel);
 const $$ = (sel) => [...root.querySelectorAll(sel)];
 
 const THEMES = {
-  clean: ["Clean", "#f6f7f9", "#111827"],
-  paper: ["Paper", "#f7f6f2", "#2457c5"],
-  excel: ["Excel", "#ffffff", "#217346"],
-  planned: ["PlannedOut Dark", "#1c1e24", "#34d399"],
-  glass: ["Liquid Glass", "linear-gradient(160deg,#eef1f6,#e8ebf2)", "#2f6fdb"],
+  sky: ["Monsoon Sky", "linear-gradient(160deg,#eef8fb,#a0e0ef)", "#005a9c"],
+  retro: ["Retro Diner", "#fbefe9", "#ff8882"],
+  coffee: ["Filter Coffee", "#eedfc7", "#ce7f20"],
+  moss: ["Moss", "#222c30", "#9cb080"],
+  sea: ["Deep Sea", "#131b2b", "#7fb3c4"],
 };
 // Themes we no longer offer map to the closest one we keep (also done in theme.js before first paint).
-const LEGACY_THEME = { night: "planned", "metro-dark": "planned", "glass-dark": "planned", ink: "clean", "metro-light": "clean",
-  sky: "paper", lavender: "paper", sand: "paper", rose: "paper", mint: "paper", chai: "paper" };
-const themeKey = (t) => (t === "custom" || THEMES[t] ? t : LEGACY_THEME[t] || "clean");
+const LEGACY_THEME = { clean: "sky", glass: "sky", excel: "sky", paper: "coffee", planned: "moss", ink: "sky", "metro-light": "sky",
+  night: "sea", "metro-dark": "sea", "glass-dark": "sea", lavender: "coffee", sand: "coffee", chai: "coffee", rose: "retro", mint: "sky" };
+const themeKey = (t) => (t === "custom" || THEMES[t] ? t : LEGACY_THEME[t] || "sky");
 
 // ---- Paid features. The server sends what this user has unlocked; "preview" unlocks everything (launch period, demo).
 const ENT = (() => { try { return JSON.parse(document.getElementById("po-ent")?.textContent || "{}"); } catch (e) { return {}; } })();
@@ -71,11 +71,13 @@ function applyTheme(t, custom) {
   t = themeKey(t);
   if (custom && custom.base) custom = { ...custom, base: themeKey(custom.base) };
   const de = document.documentElement;
-  for (const k of [...THEME_VARS.map(([k]) => k), "--font", "--grid-font", "--radius", "--grid-active"]) de.style.removeProperty(k);
+  for (const k of [...THEME_VARS.map(([k]) => k), "--font", "--grid-font", "--radius", "--grid-active", "--cta", "--cta-text"]) de.style.removeProperty(k);
   if (t === "custom" && custom) {
-    de.dataset.theme = custom.base || "excel";
+    de.dataset.theme = custom.base || "sky";
     const vars = themeStyle(custom);
     for (const [k, v] of Object.entries(vars)) de.style.setProperty(k, v);
+    // A custom accent also drives primary buttons, even when the base theme has its own button colour.
+    if (vars["--accent"]) { de.style.setProperty("--cta", vars["--accent"]); de.style.setProperty("--cta-text", vars["--accent-text"] || "#ffffff"); }
     try { localStorage.setItem("theme", "custom"); localStorage.setItem("themeVars", JSON.stringify({ base: custom.base, vars })); } catch (e) { /* ignore */ }
   } else {
     de.dataset.theme = t;
@@ -342,7 +344,7 @@ function onboarding() {
     // Default pins: free to spend, did I save, where money goes.
     const pins = [["Free to spend", "what's left to pay"], ["Did I save", "savings rate"], ["Where money goes", "totals by category"]]
       .map(([title, cmd]) => ({ id: Math.random().toString(36).slice(2, 9), cmd, title, last_viewed_at: nowIso }));
-    const settings = { funding_mode: fm, theme: document.documentElement.dataset.theme || "excel", closing_migrated: true, currency: w.currency,
+    const settings = { funding_mode: fm, theme: document.documentElement.dataset.theme || "sky", closing_migrated: true, currency: w.currency,
       period_mode: "calendar", cycle_day: null, pins, pins_intro_done: true, quick_start: true };
     const period = E.periodOf(today(), settings);
     const items = [{ type: "settings", data: settings },
@@ -568,6 +570,9 @@ initChat({
     track("pin:add");
     if (S.tab === "month" || S.tab === "review") render();
   },
+  recentRows: () => db().transaction.filter((t) => t.period === S.period && !t.statement_adj)
+    .sort((a, b) => String(b.date || "").localeCompare(String(a.date || ""))).slice(0, 3)
+    .map((t) => ({ label: t.description || t.category || "Entry", amount: (t.direction === "in" ? "+" : t.direction === "transfer" ? "⇄ " : "−") + inr(+t.amount || 0) })),
   renderIdlePins: (host) => {
     const pins = pinsList();
     if (!pins.length) return;
@@ -577,7 +582,7 @@ initChat({
     mountPins(box, { max: 3, period: S.period, rows: 3 });
   },
   setTheme: async (name) => {
-    const key = THEMES[name] ? name : name === "dark" ? "planned" : name === "light" ? "clean" : themeKey(name);
+    const key = THEMES[name] ? name : name === "dark" ? "sea" : name === "light" ? "sky" : themeKey(name);
     applyTheme(key, settingsRec().data.custom_theme);
     await store.save({ id: settingsRec().id, type: "settings", data: { ...settingsRec().data, theme: key } });
   },
@@ -1268,16 +1273,14 @@ function viewMonth() {
   const nav = `<div class="row month-nav"><button id="prev" aria-label="Previous month">←</button><div class="month-pick"><button id="mpick" class="month-title" aria-haspopup="true" aria-expanded="false"><h1 style="margin:0">${esc(label)}<sup id="mlock" class="mlock"></sup> <span class="caret" aria-hidden="true">▾</span></h1></button><div id="mmenu" class="month-menu" hidden>${Array.from({ length: 12 }, (_, i) => { const p = `${y}-${String(i + 1).padStart(2, "0")}`; const cl = E.closeOf(dd, p)?.closed; return `<button data-p="${p}" class="${p === S.period ? "on" : ""}${cl ? " closed" : ""}"${cl ? ' title="Closed"' : ""}>${new Date(y, i, 1).toLocaleString("en-IN", { month: "short" })}${cl ? LOCK : ""}</button>`; }).join("")}</div></div><span id="mclose" class="mclose"></span>${settings.period_mode === "pay_cycle" ? ` <span class="muted" style="font-size:14px">cycle from day ${settings.cycle_day}</span>` : ""}<button id="next" aria-label="Next month">→</button>${S.period !== curPeriod ? '<button id="today" class="link-btn">This month</button>' : ""}</div>`;
   const cockpit = homeLayout() === "cockpit";
   const acctbar = `<div class="acct-bar" id="acctbar" role="group" aria-label="Account"></div>`;
-  // Classic: To-do and the account chips share one row as two proportional cards.
-  const homeTop = `<div class="home-top"><div id="todoslot"></div><div class="card acct-card"><div class="acct-card-head"><h2>Accounts</h2><span class="spacer"></span><div id="acct-tools" class="acct-tools"></div></div>${acctbar}</div></div>`;
-  const txcard = `<div class="card" id="txcard"><h2>Transactions</h2>${cockpit ? acctbar : ""}<div id="acctsum" class="acct-sum" aria-live="polite"></div><div id="ltools"></div><div id="billbox"></div><div id="rollask"></div><div id="txgrid"></div></div>`;
+  // The account chips are the ledger's filter strip (the to-do sits beside the hero).
+  const txcard = `<div class="card" id="txcard"><div class="tx-head"><h2>Transactions</h2><span class="spacer"></span>${cockpit ? "" : `<div id="acct-tools" class="acct-tools"></div>`}</div>${acctbar}<div id="acctsum" class="acct-sum" aria-live="polite"></div><div id="ltools"></div><div id="billbox"></div><div id="rollask"></div><div id="txgrid"></div></div>`;
   root.dataset.layout = homeLayout();
   if (homeLayout() === "cockpit") html(`<div class="ck"><aside class="card ck-side">${nav}<div id="cockside"></div></aside>
     <div class="ck-main"><div id="summary"></div>${txcard}<div id="cats"></div></div></div>`);
   else html(`
     ${nav}
     <div id="summary" style="margin-top:12px"></div>
-    ${homeTop}
     ${txcard}
     <div id="cats"></div>`);
   $("#prev").onclick = (e) => goPeriod(E.shiftPeriod(S.period, -1), e.currentTarget);
@@ -1529,7 +1532,7 @@ function monthCloseBar() {
     };
   } else {
     const billed = st.cards.filter((c) => c.billed).length, total = billed + st.pending.length;
-    host.innerHTML = `<span class="close-hint" title="Mark every card billed to close this month">${billed} of ${total} cards billed</span>`;
+    host.innerHTML = root.dataset.view === "home" ? "" : `<span class="close-hint" title="Mark every card billed to close this month">${billed} of ${total} cards billed</span>`;
   }
 }
 
@@ -1741,45 +1744,64 @@ function monthSummary() {
   const totIn = s.regular_inflow + s.oneoff_inflow, totOut = s.monthly_expense + s.annual_expense;
   const scale = Math.max(totIn, totOut, 1), perDay = Math.round(totOut / Math.max(1, curDay));
   const drawing = v.kind !== "ahead";
+  // Early in the month rent, EMIs and SIPs land first, so "drawing from savings" on day 2 is normal.
+  // Only sound the alarm when the month is heading below zero (see E.projection).
+  const isCur = S.period === today().slice(0, 7);
+  const pj = isCur ? E.projection(d, S.period, curDay, daysInMonth) : null;
+  const calm = drawing && pj && pj.early && pj.projected_end >= 0;
+  const badge = !drawing ? `<span class="hero-badge good">✓ Within income</span>`
+    : calm ? `<span class="hero-badge neutral">Early month${pj.fixed_share >= 0.6 ? ": fixed bills landed" : ""}</span>`
+    : `<span class="hero-badge bad">⚠ Spends exceed income</span>`;
+  const pace = pj ? `<div class="hero-pace ${pj.projected_end >= 0 ? "good" : "bad"}">On pace to end the month ${pj.projected_end >= 0 ? `${inr(pj.projected_end)} ahead` : `${inr(-pj.projected_end)} short`}</div>` : "";
+  const rwLine = r.burn > 0 && r.savings > 0 ? `<span class="${r.months < 3 && !calm ? "bad" : ""}">≈${r.months} months of savings at the recent pace</span>`
+    : r.burn != null && r.burn <= 0 ? `<span>Not drawing down over the last 3 months</span>` : "";
+  const notes = [curDay >= 7 && totIn > 0 && totOut > totIn ? `Spending is ${(totOut / totIn).toFixed(1)}× income` : "", curDay >= 7 ? `${inr(perDay)} a day so far` : "", rwLine].filter(Boolean);
   const heroLeft = `<div class="card verdict hero-l">
-      <span class="hero-badge ${drawing ? "bad" : "good"}">${drawing ? "⚠ Spends exceed income" : "✓ Within income"}</span>
+      ${badge}
       ${drawing
-        ? `<span class="big bad" data-count="${v.amount}">${inr(v.amount)}</span><div class="muted">drawn from savings so far this month${s.commitments_pending ? ` · ${inr(s.commitments_pending)} of commitments still due` : ""}</div>`
+        ? `<span class="big ${calm ? "" : "bad"}" data-count="${v.amount}">${inr(v.amount)}</span><div class="muted">drawn from savings so far this month${s.commitments_pending ? ` · ${inr(s.commitments_pending)} of commitments still due` : ""}</div>`
         : `<span class="big good" data-count="${Math.max(0, s.headroom)}">${inr(Math.max(0, s.headroom))}</span><div class="muted">free to spend this month${inv}${s.commitments_pending ? ` and ${inr(s.commitments_pending)} of commitments still due` : ""}</div>`}
+      ${pace}
+      <div class="hero-day"><div class="hero-prog"><span style="width:${progPct}%"></span></div><span>Day ${curDay} of ${daysInMonth}</span></div>
       <div class="io-bars">
         <span class="io-l">In</span><div class="io-bar"><span class="in" style="width:${(totIn / scale) * 100}%"></span></div><span class="num">${inr(totIn)}</span>
         <span class="io-l">Out</span><div class="io-bar"><span class="out" style="width:${(totOut / scale) * 100}%"></span></div><span class="num">${inr(totOut)}</span>
       </div>
-      <div class="hero-note ${drawing ? "bad" : "muted"}">${totIn > 0 && totOut > totIn ? `Spending is ${(totOut / totIn).toFixed(1)}× income · ` : ""}${inr(perDay)} a day so far</div>
-    </div>`;
-  const exact = r.burn > 0 ? r.savings / r.burn : null;
-  const segs = Array.from({ length: 6 }, (_, i) => `<div class="rw-seg"><div class="rw-track"><span style="width:${exact == null ? 0 : Math.max(0, Math.min(1, exact - i)) * 100}%"></span></div><small>${i + 1}${i === 5 ? " mo" : ""}</small></div>`).join("");
-  const heroRight = `<div class="card hero-r"><div class="rw-head">Runway</div>
-      ${r.burn == null || r.burn <= 0 ? `<div class="rw-big good">Not drawing down</div><p class="muted">Over the last 3 months income covered spending.</p>`
-        : !(r.savings > 0) ? `<p class="muted">Add your bank and savings balances to see how long they last.</p>`
-        : `<div class="rw-big"><strong class="${r.months < 3 ? "bad" : ""}">~${r.months}</strong> <span class="muted">months of savings left at current burn</span></div><div class="rw-segs">${segs}</div>`}
-      <div class="rw-foot"><div><div class="label">Total savings</div><div class="value">${inr(r.savings)}</div></div>
-        <div><div class="label">Est. burn (3-month avg)</div><div class="value">${r.burn > 0 ? `${inr(r.burn)}<small class="muted"> /mo</small>` : "—"}</div></div></div>
+      <div class="hero-note muted">${notes.join(" · ")}${notes.length ? " · " : ""}<button type="button" class="link-btn" id="how-open" aria-controls="how">How? ⓘ</button></div>
     </div>`;
   const neededCards = st.cards.filter((c) => c.active || c.billed);
   const toBill = unbilledCards.reduce((x, c) => x + c.computed, 0);
-  const todoRows = [
-    ...unbilledCards.map((c) => `<div class="todo-row"><span>${esc(acctName(c.id))}</span><span class="num bad">${inr(c.computed)}</span><button type="button" data-todobill="${c.id}" title="Mark card billed">Bill card</button></div>`),
+  // To-do as one connected flow: bill cards → pay commitments → close the month.
+  const salaryDue = pj && s.regular_inflow === 0 && pj.expected_income > 0 && curDay <= 10;
+  const billRows = unbilledCards.map((c) => `<div class="todo-row"><span>${esc(acctName(c.id))}</span><span class="num">${inr(c.computed)}</span><button type="button" data-todobill="${c.id}" title="Mark card billed">Bill card</button></div>`);
+  const payRows = [
+    ...(salaryDue ? [`<div class="todo-row"><span>Salary expected</span><span class="num">~${inr(pj.expected_income)}</span><button type="button" id="todo-salary" title="Add it in the ledger">Add</button></div>`] : []),
     ...pending.map((c) => `<div class="todo-row"><span>${esc(c.label)}</span><span class="num">${inr(c.amount)}</span><button type="button" data-pay="${c.id}" title="Mark paid">✓ Paid</button></div>`),
-    ...(uncatCount ? [`<div class="todo-row"><span class="muted">${uncatCount} under Other need review</span><span></span><button type="button" id="todo-uncat" class="link-btn">Review →</button></div>`] : []),
-    ...(canClose ? [`<div class="todo-row"><span>All cards billed</span><span></span><button type="button" id="todo-close">${LOCK} Close month</button></div>`] : []),
   ];
+  const closeRows = canClose ? [`<div class="todo-row"><span>Everything is billed</span><span></span><button type="button" id="todo-close" class="primary">${LOCK} Close month</button></div>`] : [];
+  const openCount = unbilledCards.length + payRows.length + (uncatCount ? 1 : 0) + (canClose ? 1 : 0);
+  let stepNo = 0;
+  const step = (title, done, rows, empty) => `<li class="ts-step${done ? " done" : ""}"><div class="ts-head"><span class="ts-n" aria-hidden="true">${done ? "✓" : ++stepNo}</span><span>${title}</span></div>${rows.join("") || `<div class="ts-empty">${empty}</div>`}</li>`;
+  const todoCard = `<div class="card todo-card" aria-label="To-do this month"><h2>To do <span class="todo-count">${openCount ? `${openCount} open` : "all done"}</span></h2>
+    <ol class="todo-steps">
+      ${neededCards.length ? step(`Bill cards <small>${neededCards.length - unbilledCards.length} of ${neededCards.length}</small>`, !unbilledCards.length, billRows, "All cards billed") : ""}
+      ${step(salaryDue ? "Salary and commitments" : "Pay commitments", !payRows.length, payRows, "All paid")}
+      ${step("Close the month", st.closed, closeRows, st.closed ? "Closed" : "Opens once every card is billed")}
+    </ol>
+    ${uncatCount ? `<div class="todo-row todo-uncat"><span class="muted">${uncatCount} under Other need a category</span><span></span><button type="button" id="todo-uncat" class="link-btn">Review →</button></div>` : ""}
+    ${toBill ? `<div class="muted todo-foot">${inr(toBill)} to bill across ${unbilledCards.length} card${unbilledCards.length > 1 ? "s" : ""}</div>` : ""}</div>`;
   if (homeLayout() === "cockpit") {
     $("#cockside").innerHTML = cockpitSide(d, st, unbilledCards, pending, uncatCount, canClose, curDay, daysInMonth, progPct);
     $("#summary").innerHTML = cockpitSummary(s, r, drawing, totIn, totOut, scale);
   } else $("#summary").innerHTML = `
-    <div class="sum-status"><div class="hero-prog"><span style="width:${progPct}%"></span></div><span>Day ${curDay} of ${daysInMonth}</span>${neededCards.length ? `<span>${neededCards.length - unbilledCards.length} of ${neededCards.length} cards billed</span>` : ""}</div>
-    <div class="hero-grid">${heroLeft}${heroRight}</div>
-    ${balanceFlow(s)}
+    <div class="hero-grid">${heroLeft}${todoCard}</div>
+    <details class="card how-card" id="how"${S.howOpen ? " open" : ""}><summary><span class="how-t">How your balance moved</span><span class="muted">Opening ${inr(s.opening)} → closing ${inr(s.closing)}</span></summary>${balanceFlow(s)}</details>
     ${extraMetrics(s, r)}`;
+  const how = $("#how");
+  if (how) how.ontoggle = () => { S.howOpen = how.open; };
+  if ($("#how-open")) $("#how-open").onclick = () => { how.open = true; how.scrollIntoView({ behavior: "smooth", block: "nearest" }); };
+  if ($("#todo-salary")) $("#todo-salary").onclick = () => $("#jump-new")?.click();
   rollCounts($("#summary"));
-  const todoSlot = $("#todoslot");
-  if (todoSlot) todoSlot.innerHTML = homeLayout() !== "cockpit" && todoRows.length ? `<div class="card todo-card" aria-label="To-do this month"><h2>To do <span class="todo-count">${todoRows.length} open</span></h2>${todoRows.join("")}${toBill ? `<div class="muted todo-foot">${inr(toBill)} to bill across ${unbilledCards.length} card${unbilledCards.length > 1 ? "s" : ""}</div>` : ""}</div>` : "";
   cardCategoryChart(d);
   const saveMx = async (on) => { await saveMxLayout({ month_metrics: on }); monthSummary(); };
   const curMx = () => mxParts("").on;
@@ -1909,7 +1931,8 @@ function waterfall(s) {
 function avgBar(v, a, fmt, label) {
   if (v == null || a == null || !isFinite(v) || !isFinite(a)) return "";
   const mx = Math.max(Math.abs(v), Math.abs(a)) || 1, neg = v < 0;
-  const p = a ? Math.round((v / a) * 100) + "% of " + label : v ? "avg was 0" : "same as avg";
+  const d = a ? Math.round((Math.abs(v) / Math.abs(a) - 1) * 100) : null;
+  const p = a ? (d === 0 ? "same as " + label : `${Math.abs(d)}% ${d > 0 ? "above" : "below"} ${label}`) : v ? "avg was 0" : "same as avg";
   return `<div class="mx-bar"><span class="${neg ? "neg" : ""}" style="width:${(Math.abs(v) / mx) * 100}%"></span><i style="left:${(Math.abs(a) / mx) * 100}%"></i></div><div class="mx-avg2"><span>${p}</span><span>avg ${fmtValue(fmt, a)}</span></div>`;
 }
 function cockpitMetrics(s, r) {
@@ -2153,7 +2176,7 @@ function extraMetrics(s, r) {
     let arrow = "";
     if (better && v != null && a != null && Math.round(v) !== Math.round(a)) {
       const good = (v > a) === (better > 0);
-      arrow = `<span class="mx-trend ${good ? "good" : "bad"}" title="${good ? "Better" : "Worse"} than this year's average">${v > a ? "▲" : "▼"}</span>`;
+      arrow = `<span class="mx-trend ${good ? "good" : "bad"}" title="Compared with this year's average">${good ? "better" : "worse"}</span>`;
     }
     const avgHtml = avgBar(v, avg[k], fmt, S.period.slice(0, 4) + " avg");
     return `<div class="card metric mx-tile" data-mx-key="${esc(k)}" ${hint ? `title="${esc(hint)}"` : ""}><button class="mx-x" data-mx-hide="${esc(k)}" type="button" aria-label="Hide ${esc(l)}">×</button><div class="label">${esc(l)}</div><div class="value">${fmtValue(fmt, v)}${arrow}</div>${avgHtml}</div>`;
@@ -2945,9 +2968,10 @@ function viewSettings() {
   const keys = store.vault.keys;
   html(`
     <div class="card row" style="align-items:center"><h2 style="margin:0">Games</h2><span class="muted" style="margin-left:8px">A short break between entries.</span><span class="spacer"></span><span id="gcloud"></span></div>
-    <div class="card"><h2>Look</h2>${themePicker(themeKey(s.data.theme || "clean"), s.data.custom_theme)}
+    <div class="card"><h2>Look</h2>${themePicker(themeKey(s.data.theme || "sky"), s.data.custom_theme)}
       <p><button id="customize">${s.data.custom_theme ? "Edit my theme" : "Create my own theme"}</button></p><div id="themeed"></div>
-      <label>Screen transitions</label><div class="motion-pick">${MOTIONS.map(([k, l]) => `<button type="button" data-motion-pick="${k}" class="${motion() === k ? "on" : ""}">${l}</button>`).join("")}</div>
+      <label>Screen transitions</label><div class="motion-pick">${MOTIONS.filter(([k]) => ["fade", "slide", "none"].includes(k)).map(([k, l]) => `<button type="button" data-motion-pick="${k}" class="${motion() === k ? "on" : ""}">${l}</button>`).join("")}</div>
+      <details class="motion-more"${["zoom", "blur", "cascade"].includes(motion()) ? " open" : ""}><summary>More styles</summary><div class="motion-pick">${MOTIONS.filter(([k]) => !["fade", "slide", "none"].includes(k)).map(([k, l]) => `<button type="button" data-motion-pick="${k}" class="${motion() === k ? "on" : ""}">${l}</button>`).join("")}</div></details>
       <p class="muted" style="margin:4px 0 0">How screens change when you switch tabs. Saved on this device and with your settings.</p></div>
     <div class="card"><h2>Home layout</h2><div class="layout-pick">${LAYOUTS.map(([k, n, desc, sku]) => {
       const locked = sku && !entitled(sku), on = (s.data.home_layout || "classic") === k;
@@ -3082,7 +3106,7 @@ function upsell(k) {
 // ================= custom theme editor =================
 function themeEditor() {
   const s = settingsRec();
-  const start = s.data.custom_theme || { base: s.data.theme && s.data.theme !== "custom" ? themeKey(s.data.theme) : "clean", font: "office", radius: 4, vars: {} };
+  const start = s.data.custom_theme || { base: s.data.theme && s.data.theme !== "custom" ? themeKey(s.data.theme) : "sky", font: "office", radius: 4, vars: {} };
   const draft = JSON.parse(JSON.stringify(start));
   draft.base = themeKey(draft.base);
   const current = (k) => draft.vars[k] || resolveColor(k);
@@ -3102,7 +3126,7 @@ function themeEditor() {
   $("#te-radius").oninput = () => { draft.radius = +$("#te-radius").value; preview(); };
   $$("[data-var]").forEach((i) => (i.oninput = () => { draft.vars[i.dataset.var] = i.value; preview(); }));
   $("#te-reset").onclick = () => { draft.vars = {}; applyTheme("custom", draft); themeEditorRefresh(draft); };
-  $("#te-cancel").onclick = () => { applyTheme(s.data.theme || "excel", s.data.custom_theme); render(); };
+  $("#te-cancel").onclick = () => { applyTheme(s.data.theme || "sky", s.data.custom_theme); render(); };
   $("#te-save").onclick = async () => {
     await store.save({ id: s.id, type: "settings", data: { ...settingsRec().data, theme: "custom", custom_theme: draft } });
     applyTheme("custom", draft); render();

@@ -174,6 +174,7 @@ class IndexStatus(models.Model):
     google_canonical = models.CharField(max_length=500, blank=True)
     checked_at = models.DateTimeField(auto_now=True)
     requested_at = models.DateTimeField(null=True, blank=True)  # an admin opened "Request indexing" in Search Console
+    inspect_link = models.CharField(max_length=1000, blank=True, default="")  # Google's inspectionResultLink
 
 
 class ChatMiss(models.Model):

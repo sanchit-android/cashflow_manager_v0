@@ -1,7 +1,7 @@
 """Turn raw theme screenshots into the images shown on /themes/.
 
 Usage:
-    python scripts/make_theme_shots.py <folder> planned=1.png excel=2.png ...
+    python scripts/make_theme_shots.py <folder> sky=1.png retro=2.png coffee=3.png moss=4.png sea=5.png ...
 
 Each image is scaled to 1024 px wide, cropped from the top to 1024x640 so every card
 lines up, and saved as static/img/screenshots/themes/<key>.webp and .png.

@@ -215,6 +215,36 @@ export function runway(db, period) {
 }
 
 /** Things due in the next `months` periods. */
+/**
+ * Where this month is heading, seen from `day` of `daysInMonth`. Fixed items (monthly fixed, one-off, annual,
+ * investments) count as they are; day-to-day spend is extrapolated to month end. Early in the month (before day 7)
+ * one or two purchases would extrapolate wildly, so day-to-day spend uses the recent average instead when that's higher.
+ * Regular income still expected uses the recent average (salary may not have arrived yet). Commitments not yet paid
+ * and annual items due this month but unpaid are subtracted.
+ * → { projected_end, expected_income, fixed_share (0..1 of spend so far), early }
+ */
+export function projection(db, period, day, daysInMonth) {
+  const s = summarize(db, period);
+  day = Math.max(1, Math.min(day, daysInMonth));
+  const early = day < 7;
+  const flex = num(s.by_nature.variable || 0);
+  const out = s.monthly_expense + s.annual_expense + s.investments;
+  const prevIn = [], prevFlex = [];
+  for (let i = 1; i <= 12 && prevIn.length < 3; i++) {
+    const p = shiftPeriod(period, -i);
+    if (!db.transaction.some((t) => t.period === p)) continue;
+    const ps = summarize(db, p);
+    prevIn.push(ps.regular_inflow); prevFlex.push(num(ps.by_nature.variable || 0));
+  }
+  const avg = (a) => (a.length ? a.reduce((x, y) => x + y, 0) / a.length : 0);
+  const expectedIn = Math.max(s.regular_inflow, avg(prevIn));
+  const flexEnd = day >= daysInMonth ? flex : early ? Math.max(flex, avg(prevFlex)) : (flex * daysInMonth) / day;
+  const month = +period.slice(5, 7), year = +period.slice(0, 4);
+  const annualDue = annualStatus(db, year).filter((a) => num(a.due_month) === month).reduce((x, a) => x + num(a.unpaid), 0);
+  const projected_end = round(expectedIn + s.oneoff_inflow - (out - flex + flexEnd) - s.commitments_pending - annualDue);
+  return { projected_end, expected_income: round(expectedIn), fixed_share: out > 0 ? Math.round(((out - flex) / out) * 100) / 100 : 0, early };
+}
+
 export function upcoming(db, period, months = 2) {
   const out = [];
   for (let i = 0; i < months; i++) {

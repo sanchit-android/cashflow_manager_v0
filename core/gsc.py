@@ -82,10 +82,13 @@ def inspect(url, token):
     """Google's index status for one URL, trimmed to the fields we show."""
     body = json.dumps({"inspectionUrl": url, "siteUrl": property_url()}).encode()
     data = _post(INSPECT_URL, body, {"Authorization": f"Bearer {token}", "Content-Type": "application/json"})
-    r = data.get("inspectionResult", {}).get("indexStatusResult", {})
+    res = data.get("inspectionResult", {})
+    r = res.get("indexStatusResult", {})
     crawled = parse_datetime(r["lastCrawlTime"]) if r.get("lastCrawlTime") else None
     return {"verdict": r.get("verdict", ""), "coverage": r.get("coverageState", ""), "last_crawl": crawled,
-            "google_canonical": r.get("googleCanonical", "")}
+            "google_canonical": r.get("googleCanonical", ""),
+            # Google's own link to this page in Search Console URL Inspection (where "Request indexing" lives).
+            "inspect_link": res.get("inspectionResultLink", "")[:1000]}
 
 
 _token = {"value": None, "expires": 0}

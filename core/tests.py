@@ -245,16 +245,19 @@ class CalculatorTests(TestCase):
 
     def test_features_themes_changelog_and_embed(self):
         from . import seo
-        for path, marker in (("/features/", "featureList"), ("/themes/", "Liquid Glass"), ("/changelog/", "dateModified")):
+        for path, marker in (("/features/", "featureList"), ("/themes/", "Monsoon Sky"), ("/changelog/", "dateModified")):
             r = self.client.get(path)
             self.assertContains(r, marker)
             self.assertContains(self.client.get("/sitemap.xml"), path)
         self.assertContains(self.client.get("/themes/"), "FAQPage")
-        self.assertIn("planned", seo.THEME_SHOTS)
-        self.assertContains(self.client.get("/themes/"), "screenshots/themes/planned.webp")
-        self.assertContains(self.client.get("/themes/"), "ImageObject")
-        self.assertContains(self.client.get("/themes/"), "data-lightbox")
-        self.assertContains(self.client.get("/themes/"), "lightbox.js")
+        # Screenshots exist only after scripts/make_theme_shots.py runs for the current themes; until then
+        # each theme falls back to a colour preview.
+        if seo.THEME_SHOTS:
+            k = sorted(seo.THEME_SHOTS)[0]
+            self.assertContains(self.client.get("/themes/"), f"screenshots/themes/{k}.webp")
+            self.assertContains(self.client.get("/themes/"), "ImageObject")
+            self.assertContains(self.client.get("/themes/"), "data-lightbox")
+            self.assertContains(self.client.get("/themes/"), "lightbox.js")
         self.assertEqual(len(seo.THEMES), 5)
         self.assertNotIn("Five themes", self.client.get("/").content.decode())
         llms = self.client.get("/llms.txt")
@@ -350,8 +353,11 @@ class IndexingTests(TestCase):
         pages = {p["path"]: p for p in self.client.get("/api/admin/indexing").json()["pages"]}
         self.assertTrue(pages["/about/"]["stale"])
         self.assertFalse(pages["/privacy/"]["stale"])
-        self.assertIn("search-console/inspect?resource_id=", pages["/about/"]["inspect_url"])
-        self.assertIn("%2Fabout%2F", pages["/about/"]["inspect_url"])
+        self.assertFalse(pages["/about/"]["inspect_exact"])  # no saved link yet: property home fallback
+        self.assertIn("search-console?resource_id=", pages["/about/"]["inspect_url"])
+        IndexStatus.objects.filter(path="/about/").update(inspect_link="https://search.google.com/x")
+        about = next(p for p in self.client.get("/api/admin/indexing").json()["pages"] if p["path"] == "/about/")
+        self.assertEqual(about["inspect_url"], "https://search.google.com/x")
 
         d = self.client.post("/api/admin/indexing", {"path": "/about/", "requested": True},
                              content_type="application/json").json()

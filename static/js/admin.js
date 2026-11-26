@@ -510,7 +510,7 @@ async function indexing(box) {
     const row = (p) => [`<a href="${esc(p.url)}" target="_blank" rel="noopener">${esc(p.path)}</a>`, status(p),
       esc(p.coverage), p.last_crawl ? when(p.last_crawl) : "—", changed(p),
       `<span class="idx-acts"><button type="button" class="idx-btn" data-idx="${esc(p.path)}" title="Check ${esc(p.path)} again" aria-label="Check ${esc(p.path)} again" ${busy ? "disabled" : ""}>${icon('<path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/>')}</button>${p.checked
-        ? `<a class="idx-btn idx-req${p.stale || !p.indexed ? " hot" : ""}" role="button" href="${esc(p.inspect_url)}" target="_blank" rel="noopener" data-req="${esc(p.path)}" title="Request indexing: opens ${esc(p.path)} in Search Console URL Inspection" aria-label="Request indexing for ${esc(p.path)}">${icon('<path d="M15 3h6v6"/><path d="M10 14 21 3"/><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/>')}${p.indexed ? "Reindex" : "Index"}</a>` : ""}</span>`];
+        ? `<a class="idx-btn idx-req${p.stale || !p.indexed ? " hot" : ""}" role="button" href="${esc(p.inspect_url)}" target="_blank" rel="noopener" data-req="${esc(p.path)}" data-url="${esc(p.url)}" data-exact="${p.inspect_exact ? 1 : ""}" title="${p.inspect_exact ? `Request indexing: opens ${esc(p.path)} in Search Console URL Inspection` : `Copies ${esc(p.url)} and opens Search Console: paste it in the inspect bar at the top. Check the page once to get a direct link.`}" aria-label="Request indexing for ${esc(p.path)}">${icon('<path d="M15 3h6v6"/><path d="M10 14 21 3"/><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/>')}${p.indexed ? "Reindex" : "Index"}</a>` : ""}</span>`];
     const cols = ["Page", "Status", "Google says", "Last crawled", "Page changed", "Actions"];
     const done = S.running ? d.pages.findIndex((p) => p.path === S.current) : -1;
     box.innerHTML = `<style>.idx-btn{padding:2px 6px;min-height:0;line-height:0;margin:0}.idx-acts{display:inline-flex;gap:6px;align-items:center;justify-content:flex-end}.idx-req{display:inline-flex;align-items:center;gap:4px;line-height:1.2;font-size:.85em;text-decoration:none;border:1px solid currentColor;border-radius:6px;opacity:.75}.idx-req.hot{opacity:1;font-weight:600}.idx-spin{display:inline-block;width:.8em;height:.8em;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;animation:idx-spin .7s linear infinite;vertical-align:-.1em}@keyframes idx-spin{to{transform:rotate(360deg)}}</style>
@@ -532,6 +532,7 @@ async function indexing(box) {
     box.querySelectorAll("[data-idx]").forEach((b) => (b.onclick = () => { S.errors = []; checkOne(b.dataset.idx); }));
     // The link opens Search Console in a new tab; remember the request so the row shows "Requested" until Google recrawls.
     box.querySelectorAll("[data-req]").forEach((a) => (a.onclick = () => {
+      if (!a.dataset.exact) navigator.clipboard?.writeText(a.dataset.url).catch(() => {});
       api("/api/admin/indexing", { method: "POST", body: { path: a.dataset.req, requested: true } })
         .then((r) => { S.d = { ...r, error: "" }; if (!S.running) draw(); })
         .catch((e) => { S.errors = [`${a.dataset.req}: ${e.message}`]; draw(); });

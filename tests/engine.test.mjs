@@ -190,3 +190,18 @@ test("free to spend excludes money already invested this month", () => {
   assert.equal(s.headroom, 80583);
   assert.equal(s.closing - s.opening, 80583);       // hero now matches the balance change
 });
+
+test("projection: early month uses recent averages, later extrapolates day-to-day spend", () => {
+  const db = sample();
+  // Nov 2: ₹2,540 day-to-day so far; October had ₹47,250 regular income and ₹25,970 day-to-day.
+  // Expected: 47,250 − max(2,540, 25,970) − 21,100 commitments unpaid − 1,300 Google One due in Nov = −1,120.
+  const early = E.projection(db, "2026-11", 2, 30);
+  assert.equal(early.early, true);
+  assert.equal(early.expected_income, 47250);
+  assert.equal(early.projected_end, -1120);
+  assert.equal(early.fixed_share, 0);
+  // Nov 15: 2,540 × 30 / 15 = 5,080 → 47,250 − 5,080 − 21,100 − 1,300 = 19,770.
+  const mid = E.projection(db, "2026-11", 15, 30);
+  assert.equal(mid.early, false);
+  assert.equal(mid.projected_end, 19770);
+});

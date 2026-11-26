@@ -11,6 +11,8 @@ import { isBankAlert, parseBankAlerts } from "./bankalert.js";
 
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const EXAMPLES = ["450 swiggy", "1200 petrol with atlas yesterday", "change swiggy to 500", "totals by category", "spend trend", "help"];
+// Idle state shows three: one entry, one question, help (choice overload: fewer up front).
+const IDLE_EXAMPLES = ["450 swiggy", "totals by category", "help"];
 const ASK_EXAMPLES = ["Where did my money go?", "food this month vs last month", "what's left to pay", "runway", "top merchants", "savings rate"];
 const FOLLOW_UPS = {
   spend: ["totals by category", "spend trend", "compare with last month"],
@@ -367,11 +369,14 @@ export function openChat({ accountId, focus = true, mode = "default" } = {}) {
 
   function render() {
     if (!msgs.length) {
-      const exList = curMode === "ask" ? ASK_EXAMPLES : EXAMPLES;
+      const exList = (curMode === "ask" ? ASK_EXAMPLES : IDLE_EXAMPLES).slice(0, 3);
+      let recent = [];
+      try { recent = !phone && curMode !== "ask" && deps.recentRows ? deps.recentRows() : []; } catch (_) { recent = []; }
       thread.innerHTML = `<div class="chat-empty">
         ${!phone ? `<div class="chat-idle-pins"></div>` : ""}
-        <p>${curMode === "ask" ? "Ask anything about your money, trends, or categories." : `Type what you spent or received, in plain words. It's saved straight away and ${phone ? "I'll confirm what was added" : "highlighted in the grid"}. You can also change or delete rows, mark cards billed, add accounts and ask about any month. Type “help” to see how.`}</p>
-        <div class="chat-examples">${exList.map((e) => `<button type="button" class="chat-chip" data-ex="${esc(e)}">${esc(e)}</button>`).join("")}</div></div>`;
+        <p class="chat-idle-line">${curMode === "ask" ? "Ask about your money: totals, trends, what's left to pay." : `Type a spend, a question or "help". It's saved straight away${phone ? "" : " and highlighted in the grid"}, with Undo.`}</p>
+        <div class="chat-examples">${exList.map((e) => `<button type="button" class="chat-chip" data-ex="${esc(e)}">${esc(e)}</button>`).join("")}</div>
+        ${recent.length ? `<div class="chat-recent"><small>Recent this month</small>${recent.map((r) => `<div class="cr-row"><span>${esc(r.label)}</span><span class="num">${esc(r.amount)}</span></div>`).join("")}</div>` : ""}</div>`;
       thread.querySelectorAll("[data-ex]").forEach((b) => (b.onclick = () => {
         input.value = b.dataset.ex;
         if (curMode === "ask") submit(); else keepFocus();

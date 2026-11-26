@@ -36,7 +36,7 @@ BENEFITS = [
     ("Free, no install",
      "Works in any modern browser on laptop or phone. Start without signing up, then add a free account "
      "(Google or an email code) to back up and sync. "
-     "5 themes (Clean, Paper, Excel, dark and Liquid Glass), plus a custom theme builder for your own "
+     "5 themes (Monsoon Sky, Retro Diner, Filter Coffee, Moss and Deep Sea), plus a custom theme builder for your own "
      "colours, font and corner style."),
 ]
 
@@ -147,7 +147,7 @@ GUIDES = {
               "Formulas in any amount cell, like =450*3 or =1200+340",
               "Copy and paste blocks of rows straight from Excel or Google Sheets",
               "Fill down, undo and redo",
-              "An optional Excel-style green theme"]),
+              "Gridlines, column letters and a formula bar in every theme"]),
             ("What you no longer build by hand",
              ["Monthly totals and a clear surplus or shortfall verdict",
               "Year view across all twelve months",
@@ -702,7 +702,7 @@ GUIDES = {
             ("Import your existing Excel family budget",
              ["Already have a multi-tab .xlsx household budget or bank CSV? Import it directly in your browser",
               "Raw files never leave your device; every row is encrypted with AES-256-GCM before saving",
-              "Switch to the Excel green theme anytime if you love the classic spreadsheet look"]),
+              "The grid keeps its spreadsheet look (gridlines, A1 references, a formula bar) in every theme"]),
         ],
         "templates": True,
         "table": {
@@ -1333,11 +1333,11 @@ CALC_HUB = {
 # ---------- Features, themes and changelog pages ----------
 # Keep in step with the app: THEMES mirrors THEMES in static/js/app.js (name, background, accent, note).
 THEMES = [
-    ("clean", "Clean", "#f6f7f9", "#111827", "Neutral greys with a near-black accent, the default"),
-    ("paper", "Paper", "#f7f6f2", "#2457c5", "Warm off-white with blue ink"),
-    ("excel", "Excel", "#ffffff", "#217346", "Classic green spreadsheet look"),
-    ("planned", "PlannedOut Dark", "#1c1e24", "#34d399", "Charcoal and teal brand theme, dark"),
-    ("glass", "Liquid Glass", "linear-gradient(160deg,#eef1f6,#e8ebf2)", "#2f6fdb", "Soft frosted panels over a calm grey-blue backdrop"),
+    ("sky", "Monsoon Sky", "linear-gradient(160deg,#eef8fb,#a0e0ef)", "#005a9c", "Frosted panels over a soft sky-blue backdrop, the default"),
+    ("retro", "Retro Diner", "#fbefe9", "#ff8882", "Teal-navy ink with coral buttons and mint panels"),
+    ("coffee", "Filter Coffee", "#eedfc7", "#ce7f20", "Warm cream and espresso with caramel buttons"),
+    ("moss", "Moss", "#222c30", "#9cb080", "Dark slate with soft moss-green accents"),
+    ("sea", "Deep Sea", "#131b2b", "#7fb3c4", "Dark navy with calm sea-glass accents"),
 ]
 # Themes that have a real screenshot in static/img/screenshots/themes/ (made by scripts/make_theme_shots.py).
 # The rest fall back to a colour preview.
@@ -1348,15 +1348,15 @@ THEME_TOKENS = ["Page background", "Cards and cells", "Panels", "Text", "Seconda
                 "Positive numbers", "Negative numbers", "Sheet headers", "Gridlines", "Selected cells"]
 
 THEMES_PAGE = {
-    "title": "Budget App Themes: 15 Looks, Dark Mode & a Custom Theme Builder",
+    "title": "Budget App Themes: 5 Looks, Dark Mode & a Custom Theme Builder",
     "h1": "Make your budget look the way you like",
-    "description": "PlannedOut has 5 themes: Clean, Paper, Excel, a dark theme and Liquid Glass, plus a "
+    "description": "PlannedOut has 5 themes: Monsoon Sky, Retro Diner, Filter Coffee and two dark themes, Moss and Deep Sea, plus a "
                    "custom theme builder for your own colours, font and corner style. Free, and you can try them in the demo.",
     "faq": [
         ("Does PlannedOut have a dark mode?",
-         "Yes. PlannedOut Dark is a dark theme. Pick it in Settings → Look."),
+         "Yes, two: Moss and Deep Sea. Pick one in Settings → Look, or type \"dark mode\" in the assistant."),
         ("Can I make my budget look like Excel?",
-         "Yes. The Excel theme is the default: white cells, green headers and gridlines, like a spreadsheet."),
+         "Yes. The ledger is a spreadsheet in every theme: gridlines, column letters, A1 references and a formula bar. Monsoon Sky is the closest to a plain white sheet."),
         ("Can I create my own theme?",
          "Yes. Settings → My theme lets you start from any theme, then set 12 colours, pick a font "
          "(System, Office, Serif or Rounded) and choose how rounded the corners are. It previews live as you change it."),
@@ -1413,7 +1413,7 @@ FEATURES = [
       "Big yearly bills (insurance, school fees, property tax) kept out of day-to-day trends"]),
     ("themes", "5 themes and a custom theme builder",
      "Make it look like a spreadsheet, a dark-mode app or something of your own.",
-     ["Clean, Paper, Excel, PlannedOut Dark and Liquid Glass",
+     ["Monsoon Sky, Retro Diner, Filter Coffee, Moss and Deep Sea",
       "Custom theme builder: 12 colours, 4 fonts and corner roundness, with a live preview",
       "Screen motion: fade, slide or none, and it respects reduced-motion settings"]),
     ("security", "Encrypted in your browser",
@@ -1456,6 +1456,12 @@ FEATURES_PAGE = {
 
 # Newest first. (date, title, points). Add an entry when you ship something visitors would notice.
 CHANGELOG = [
+    ("2026-11-26", "Five new themes and a calmer Home", [
+        "New themes: Monsoon Sky (the new default, with frosted panels), Retro Diner, Filter Coffee, and two dark themes, Moss and Deep Sea",
+        "Your old theme switches to the closest new one automatically",
+        "Free to spend rolls to its new value when you log an entry, and ticked to-dos slide away",
+        "Selected chips and toggles use your theme's ink colour, so the accent only marks what you can act on",
+    ]),
     ("2026-11-12", "A cleaner app: Home, Ledger, Review and Plan", [
         "Four tabs instead of nine: Home, Ledger, Review and Plan. Accounts, import, settings and sign-out live in the ☰ menu",
         "The assistant is now a column beside your sheet on every page. Resize it or fold it to a slim rail",

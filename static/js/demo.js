@@ -15,8 +15,8 @@ export function buildDemoRecords(todayStr = new Date().toISOString().slice(0, 10
     return recId;
   };
 
-  let savedTheme = "excel";
-  try { savedTheme = globalThis.window?.localStorage?.getItem("theme") || "excel"; } catch (e) { /* ignore */ }
+  let savedTheme = "sky";
+  try { savedTheme = globalThis.window?.localStorage?.getItem("theme") || "sky"; } catch (e) { /* ignore */ }
 
   // 1. Settings
   add("demo-settings", "settings", "", {

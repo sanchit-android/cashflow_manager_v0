@@ -1088,8 +1088,12 @@ def _indexing_json(error=""):
                      "stale": bool(crawl and mod and mod > crawl),
                      # A request is pending until Google crawls the page again.
                      "requested_at": iso(req) if req and (not crawl or req > crawl) else None,
-                     "inspect_url": "https://search.google.com/search-console/inspect?"
-                                    + urlencode({"resource_id": gsc.property_url(), "id": url})})
+                     # Google's exact link from the last check. Hand-built inspect links 404, so before the
+                     # first check that saves one, fall back to the property's Search Console home.
+                     "inspect_url": (s.inspect_link if s and s.inspect_link else
+                                     "https://search.google.com/search-console?"
+                                     + urlencode({"resource_id": gsc.property_url()})),
+                     "inspect_exact": bool(s and s.inspect_link)})
     last = max((s.checked_at for s in saved.values()), default=None)
     return {"enabled": gsc.enabled(), "property": gsc.property_url(), "error": error,
             "checked_at": last.isoformat() if last else None, "pages": rows}
