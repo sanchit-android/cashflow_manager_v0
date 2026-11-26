@@ -173,6 +173,7 @@ class IndexStatus(models.Model):
     last_crawl = models.DateTimeField(null=True, blank=True)
     google_canonical = models.CharField(max_length=500, blank=True)
     checked_at = models.DateTimeField(auto_now=True)
+    requested_at = models.DateTimeField(null=True, blank=True)  # an admin opened "Request indexing" in Search Console
 
 
 class ChatMiss(models.Model):

@@ -334,6 +334,38 @@ class IndexingTests(TestCase):
         self.assertEqual(sum(p["checked"] for p in d["pages"]), 1)
         self.assertEqual(bad.status_code, 400)
 
+    def test_changed_since_crawl_and_request(self):
+        from datetime import timedelta
+
+        from django.utils import timezone
+
+        from .models import IndexNowPage, IndexStatus
+        now = timezone.now()
+        IndexStatus.objects.create(path="/about/", verdict="PASS", coverage="Submitted and indexed",
+                                   last_crawl=now - timedelta(days=5))
+        IndexStatus.objects.create(path="/privacy/", verdict="PASS", last_crawl=now)
+        IndexNowPage.objects.create(path="/about/", digest="x")  # pinged_at = now: changed after the crawl
+        IndexNowPage.objects.create(path="/privacy/", digest="y")
+        IndexNowPage.objects.filter(path="/privacy/").update(pinged_at=now - timedelta(days=9))
+        pages = {p["path"]: p for p in self.client.get("/api/admin/indexing").json()["pages"]}
+        self.assertTrue(pages["/about/"]["stale"])
+        self.assertFalse(pages["/privacy/"]["stale"])
+        self.assertIn("search-console/inspect?resource_id=", pages["/about/"]["inspect_url"])
+        self.assertIn("%2Fabout%2F", pages["/about/"]["inspect_url"])
+
+        d = self.client.post("/api/admin/indexing", {"path": "/about/", "requested": True},
+                             content_type="application/json").json()
+        about = next(p for p in d["pages"] if p["path"] == "/about/")
+        self.assertIsNotNone(about["requested_at"])
+        unchecked = self.client.post("/api/admin/indexing", {"path": "/features/", "requested": True},
+                                     content_type="application/json")
+        self.assertEqual(unchecked.status_code, 400)
+        # Once Google crawls again, the request is no longer pending.
+        IndexStatus.objects.filter(path="/about/").update(last_crawl=timezone.now() + timedelta(minutes=1))
+        about = next(p for p in self.client.get("/api/admin/indexing").json()["pages"] if p["path"] == "/about/")
+        self.assertIsNone(about["requested_at"])
+        self.assertFalse(about["stale"])
+
     @override_settings(GSC_SERVICE_ACCOUNT_JSON="")
     def test_not_configured(self):
         self.assertFalse(self.client.get("/api/admin/indexing").json()["enabled"])

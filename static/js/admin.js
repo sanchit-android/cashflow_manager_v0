@@ -500,30 +500,42 @@ async function indexing(box) {
     }
     const busy = S.running || S.current;
     const missing = d.pages.filter((p) => p.checked && !p.indexed);
+    const stale = d.pages.filter((p) => p.checked && p.indexed && p.stale);
     const status = (p) => p.path === S.current ? '<span class="idx-spin" aria-hidden="true"></span> Checking…'
-      : p.checked ? (p.indexed ? "Indexed" : `<strong>Not indexed</strong>`) : '<span class="muted">Not checked</span>';
+      : !p.checked ? '<span class="muted">Not checked</span>'
+      : `${p.indexed ? (p.stale ? "<strong>Indexed, outdated</strong>" : "Indexed") : "<strong>Not indexed</strong>"}${p.requested_at ? `<br><span class="muted">Requested ${when(p.requested_at)}</span>` : ""}`;
+    const changed = (p) => !p.changed_at ? "—"
+      : p.stale ? `<strong title="Changed after Google last crawled it">${when(p.changed_at)}</strong>` : when(p.changed_at);
+    const icon = (paths) => `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths}</svg>`;
     const row = (p) => [`<a href="${esc(p.url)}" target="_blank" rel="noopener">${esc(p.path)}</a>`, status(p),
-      esc(p.coverage), p.last_crawl ? when(p.last_crawl) : "—",
-      `<button type="button" class="idx-btn" data-idx="${esc(p.path)}" title="Check ${esc(p.path)}" aria-label="Check ${esc(p.path)}" ${busy ? "disabled" : ""}><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg></button>`];
-    const cols = ["Page", "Status", "Google says", "Last crawled", "Actions"];
+      esc(p.coverage), p.last_crawl ? when(p.last_crawl) : "—", changed(p),
+      `<span class="idx-acts"><button type="button" class="idx-btn" data-idx="${esc(p.path)}" title="Check ${esc(p.path)} again" aria-label="Check ${esc(p.path)} again" ${busy ? "disabled" : ""}>${icon('<path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/>')}</button>${p.checked
+        ? `<a class="idx-btn idx-req${p.stale || !p.indexed ? " hot" : ""}" role="button" href="${esc(p.inspect_url)}" target="_blank" rel="noopener" data-req="${esc(p.path)}" title="Request indexing: opens ${esc(p.path)} in Search Console URL Inspection" aria-label="Request indexing for ${esc(p.path)}">${icon('<path d="M15 3h6v6"/><path d="M10 14 21 3"/><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/>')}${p.indexed ? "Reindex" : "Index"}</a>` : ""}</span>`];
+    const cols = ["Page", "Status", "Google says", "Last crawled", "Page changed", "Actions"];
     const done = S.running ? d.pages.findIndex((p) => p.path === S.current) : -1;
-    box.innerHTML = `<style>.idx-btn{padding:2px 6px;min-height:0;line-height:0;margin:0}.idx-spin{display:inline-block;width:.8em;height:.8em;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;animation:idx-spin .7s linear infinite;vertical-align:-.1em}@keyframes idx-spin{to{transform:rotate(360deg)}}</style>
-      <div class="kpis">${metric("Indexed", num(d.pages.filter((p) => p.indexed).length), `of ${d.pages.length} public pages`)}${metric("Not indexed", num(missing.length))}${metric("Last checked", d.checked_at ? when(d.checked_at) : "Never")}</div>
+    box.innerHTML = `<style>.idx-btn{padding:2px 6px;min-height:0;line-height:0;margin:0}.idx-acts{display:inline-flex;gap:6px;align-items:center;justify-content:flex-end}.idx-req{display:inline-flex;align-items:center;gap:4px;line-height:1.2;font-size:.85em;text-decoration:none;border:1px solid currentColor;border-radius:6px;opacity:.75}.idx-req.hot{opacity:1;font-weight:600}.idx-spin{display:inline-block;width:.8em;height:.8em;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;animation:idx-spin .7s linear infinite;vertical-align:-.1em}@keyframes idx-spin{to{transform:rotate(360deg)}}</style>
+      <div class="kpis">${metric("Indexed", num(d.pages.filter((p) => p.indexed).length), `of ${d.pages.length} public pages`)}${metric("Not indexed", num(missing.length))}${metric("Changed since crawl", num(stale.length), "Google has an older copy")}${metric("Last checked", d.checked_at ? when(d.checked_at) : "Never")}</div>
       ${d.error ? `<p class="error" role="alert">${esc(d.error)}</p>` : ""}
       ${S.errors.length ? `<p class="error" role="alert">${S.errors.slice(0, 3).map(esc).join("<br>")}${S.errors.length > 3 ? `<br>…and ${S.errors.length - 3} more` : ""}</p>` : ""}
-      ${card("Needs attention", table(cols, missing.map(row), d.pages.some((p) => p.checked) ? "Every checked page is indexed." : "No pages checked yet. Use “Check all” below to run the first check."),
-        `Open each in Search Console → URL Inspection → Request indexing. Property: ${esc(d.property)}`)}
+      ${card("Needs attention", table(cols, [...missing, ...stale].map(row), d.pages.some((p) => p.checked) ? "Every checked page is indexed and up to date." : "No pages checked yet. Use “Check all” below to run the first check."),
+        `Not indexed, or changed after Google last crawled it. “Index” / “Reindex” opens the page in Search Console URL Inspection: click Request indexing there. Property: ${esc(d.property)}`)}
       ${card("All public pages", table(cols, d.pages.map(row)),
         `Checked automatically after a deploy when the last check is over 6 days old.`)}
       ${S.running
         ? `<button type="button" id="idx-stop">Stop</button> <span class="muted" aria-live="polite">Checking ${done + 1} of ${d.pages.length}…</span>`
         : `<button type="button" class="primary" id="idx-check" ${busy ? "disabled" : ""}>Check all</button>
-           ${missing.length || d.pages.some((p) => !p.checked) ? `<button type="button" id="idx-check-missing" ${busy ? "disabled" : ""}>Check unindexed &amp; unchecked</button>` : ""}`}`;
+           ${missing.length || stale.length || d.pages.some((p) => !p.checked) ? `<button type="button" id="idx-check-missing" ${busy ? "disabled" : ""}>Check unindexed, changed &amp; unchecked</button>` : ""}`}`;
     const on = (sel, fn) => { const el = box.querySelector(sel); if (el) el.onclick = fn; };
     on("#idx-check", () => checkAll(d.pages.map((p) => p.path)));
-    on("#idx-check-missing", () => checkAll(d.pages.filter((p) => !p.indexed).map((p) => p.path)));
+    on("#idx-check-missing", () => checkAll(d.pages.filter((p) => !p.indexed || p.stale).map((p) => p.path)));
     on("#idx-stop", () => { S.stop = true; box.querySelector("#idx-stop").disabled = true; });
     box.querySelectorAll("[data-idx]").forEach((b) => (b.onclick = () => { S.errors = []; checkOne(b.dataset.idx); }));
+    // The link opens Search Console in a new tab; remember the request so the row shows "Requested" until Google recrawls.
+    box.querySelectorAll("[data-req]").forEach((a) => (a.onclick = () => {
+      api("/api/admin/indexing", { method: "POST", body: { path: a.dataset.req, requested: true } })
+        .then((r) => { S.d = { ...r, error: "" }; if (!S.running) draw(); })
+        .catch((e) => { S.errors = [`${a.dataset.req}: ${e.message}`]; draw(); });
+    }));
   };
   draw();
 }

@@ -1066,16 +1066,30 @@ def traffic(request):
 # ---------- admin: Google index status ----------
 
 def _indexing_json(error=""):
+    from urllib.parse import urlencode
+
     from . import gsc, seo
+    from .models import IndexNowPage
     saved = {s.path: s for s in IndexStatus.objects.all()}
+    # When each page's content last changed, as recorded by the IndexNow job after a deploy.
+    changed = dict(IndexNowPage.objects.values_list("path", "pinged_at"))
+    iso = lambda dt: dt.isoformat() if dt else None  # noqa: E731
     rows = []
     for path in seo.public_paths():
         s = saved.get(path)
-        rows.append({"path": path, "url": f"{settings.SITE_URL}{path}",
+        url = f"{settings.SITE_URL}{path}"
+        crawl, mod, req = (s.last_crawl if s else None), changed.get(path), (s.requested_at if s else None)
+        rows.append({"path": path, "url": url,
                      "indexed": bool(s and s.verdict == "PASS"), "checked": s is not None,
                      "coverage": s.coverage if s else "", "verdict": s.verdict if s else "",
-                     "last_crawl": s.last_crawl.isoformat() if s and s.last_crawl else None,
-                     "google_canonical": s.google_canonical if s else ""})
+                     "last_crawl": iso(crawl), "google_canonical": s.google_canonical if s else "",
+                     "changed_at": iso(mod),
+                     # Google has an older copy: the page changed after Google last crawled it.
+                     "stale": bool(crawl and mod and mod > crawl),
+                     # A request is pending until Google crawls the page again.
+                     "requested_at": iso(req) if req and (not crawl or req > crawl) else None,
+                     "inspect_url": "https://search.google.com/search-console/inspect?"
+                                    + urlencode({"resource_id": gsc.property_url(), "id": url})})
     last = max((s.checked_at for s in saved.values()), default=None)
     return {"enabled": gsc.enabled(), "property": gsc.property_url(), "error": error,
             "checked_at": last.isoformat() if last else None, "pages": rows}
@@ -1084,16 +1098,27 @@ def _indexing_json(error=""):
 @require_http_methods(["GET", "POST"])
 @admin_required
 def indexing(request):
-    """GET: saved results. POST {"path": ...}: check one page. POST with no path: check all (slow)."""
-    from . import gsc
+    """GET: saved results. POST {"path": ...}: check one page. POST {"path": ..., "requested": true}: note that
+    indexing was requested in Search Console. POST with no path: check all (slow)."""
+    from . import gsc, seo
     if request.method == "GET":
+        return JsonResponse(_indexing_json())
+    try:
+        body = json.loads(request.body or b"{}")
+        path = body.get("path")
+    except (ValueError, AttributeError):
+        body, path = {}, None
+    if path and body.get("requested"):
+        # Google has no API to request indexing for ordinary pages, so the admin does it in Search Console
+        # and we remember when, so the page shows "Requested" until Google crawls it again.
+        if path not in seo.public_paths():
+            return JsonResponse({"error": f"{path} is not a public page"}, status=400)
+        # .update() leaves checked_at alone: this isn't a fresh check.
+        if not IndexStatus.objects.filter(path=path).update(requested_at=timezone.now()):
+            return JsonResponse({"error": f"Check {path} first"}, status=400)
         return JsonResponse(_indexing_json())
     if not gsc.enabled():
         return JsonResponse({"error": "Set GSC_SERVICE_ACCOUNT_JSON on the server first."}, status=400)
-    try:
-        path = json.loads(request.body or b"{}").get("path")
-    except ValueError:
-        path = None
     if path:
         error = ""
         try:
