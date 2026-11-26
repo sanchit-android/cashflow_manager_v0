@@ -1038,16 +1038,34 @@ function periodEnter(dir) {
   setTimeout(() => cards.forEach((c) => c.classList.remove("m-p-in", "m-fwd", "m-back")), 900);
   root.querySelectorAll("[data-count]").forEach((el) => countUp(el, +el.dataset.count, inr, 450));
 }
-// Numbers count up from zero to their value (Month summary headline).
-function countUp(el, value, fmt, ms = 600) {
-  if (motion() === "none" || !el || !isFinite(value)) return;
-  const t0 = performance.now(), suffix = el.dataset.suffix || "";
+// Numbers count to their value (Month summary headline). From zero when a screen opens;
+// from the previous value when an entry or a ticked to-do changes it (see rollCounts).
+const lastCount = new Map();
+const countKey = (el) => S.period + ":" + (el.dataset.countKey || "hero");
+function countUp(el, value, fmt, ms = 600, from = 0) {
+  if (!el || !isFinite(value)) return;
+  lastCount.set(countKey(el), value);
+  if (motion() === "none") return;
+  if (!from) el.classList.remove("m-tick");
+  const t0 = performance.now(), suffix = el.dataset.suffix || "", token = (el._cu = {});
   const step = (t) => {
+    if (el._cu !== token) return; // a newer count on this element took over
     const p = Math.min(1, (t - t0) / ms), e = 1 - Math.pow(1 - p, 3);
-    el.textContent = fmt(value * e) + suffix;
+    el.textContent = fmt(from + (value - from) * e) + suffix;
     if (p < 1) requestAnimationFrame(step);
   };
   requestAnimationFrame(step);
+}
+// The reward for logging: the headline rolls from its old value to the new one and gets a brief highlight.
+// Nothing happens on first paint or when the value is unchanged.
+function rollCounts(scope) {
+  if (!scope) return;
+  scope.querySelectorAll("[data-count]").forEach((el) => {
+    const k = countKey(el), v = +el.dataset.count, prev = lastCount.get(k);
+    if (prev === undefined || prev === v || !isFinite(prev)) { lastCount.set(k, v); return; }
+    countUp(el, v, inr, 380, prev);
+    if (motion() !== "none") { el.classList.remove("m-tick"); void el.offsetWidth; el.classList.add("m-tick"); }
+  });
 }
 
 let lastTracked = null;
@@ -1759,6 +1777,7 @@ function monthSummary() {
     <div class="hero-grid">${heroLeft}${heroRight}</div>
     ${balanceFlow(s)}
     ${extraMetrics(s, r)}`;
+  rollCounts($("#summary"));
   const todoSlot = $("#todoslot");
   if (todoSlot) todoSlot.innerHTML = homeLayout() !== "cockpit" && todoRows.length ? `<div class="card todo-card" aria-label="To-do this month"><h2>To do <span class="todo-count">${todoRows.length} open</span></h2>${todoRows.join("")}${toBill ? `<div class="muted todo-foot">${inr(toBill)} to bill across ${unbilledCards.length} card${unbilledCards.length > 1 ? "s" : ""}</div>` : ""}</div>` : "";
   cardCategoryChart(d);
@@ -1791,7 +1810,11 @@ function monthSummary() {
   $$("[data-pay]").forEach((b) => (b.onclick = async () => {
     const c = store.rows.get(b.dataset.pay).data;
     const acct = c.account_id || (mainAccount() || {}).id;
+    // Ticking off a to-do should feel like clearing it: the row slides away while the save runs.
+    const row = b.closest(".todo-row"); b.disabled = true;
+    const gone = row && motion() !== "none" ? (row.classList.add("m-done"), wait(200)) : null;
     await store.save({ type: "transaction", period: S.period, data: { date: S.period + "-" + String(Math.min(c.day || 1, 28)).padStart(2, "0"), period: S.period, description: c.label, account_id: acct, direction: "out", category: c.category || "Other", nature: "recurring", amount: +c.amount, recurring_id: b.dataset.pay } });
+    if (gone) await gone;
     saves++; monthSummary(); mountTxGrid();
   }));
   $$("[data-todobill]").forEach((b) => (b.onclick = () => {

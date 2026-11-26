@@ -27,7 +27,7 @@
 </div>
 {% endif %}
 <div class="app-shell">
-  <main class="wrap" id="root"><p class="muted">Loading…</p></main>
+  <main class="wrap" id="root"><div class="skel" aria-busy="true"><span class="sr-only">Loading…</span><i class="s-hero"></i><div class="s-tiles"><i></i><i></i><i></i></div><i class="s-row"></i><i class="s-row"></i><i class="s-row"></i><i class="s-row short"></i></div></main>
 </div>
 {% include "_app_footer.html" %}
 {{ ent|json_script:"po-ent" }}
