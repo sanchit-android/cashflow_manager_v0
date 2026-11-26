@@ -240,7 +240,7 @@ class MonitorMiddleware:
     def __call__(self, request):
         global _booted
         path = request.path
-        if path.startswith(("/static/", "/favicon", "/manifest.webmanifest")):
+        if path.startswith(("/static/", "/favicon", "/manifest.webmanifest", "/healthz")):
             return self.get_response(request)
         t0 = time.monotonic()
         response = self.get_response(request)
@@ -879,7 +879,7 @@ def business(request):
         "clicks": feature_rows("click:")[:40],
         "changes": feature_rows("change:")[:40],
         "lifecycle": [r for r in feature_rows("", strip=False)
-                      if r["event"].split(":")[0] in ("login", "signup", "unlock", "vault", "onboard", "import", "app", "account", "demo", "local")],
+                      if r["event"].split(":")[0] in ("login", "signup", "unlock", "vault", "onboard", "import", "app", "account", "demo", "local", "funnel", "template")],
         "top_users": top_users,
         "internal_users": len(internal_ids),
     })

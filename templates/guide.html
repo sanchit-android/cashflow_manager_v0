@@ -11,17 +11,27 @@
   <section class="hero">
     <h1>{{ g.h1 }}</h1>
     <p class="lead">{{ g.intro }}</p>
+    {% if g.templates %}
+    <p class="hero-actions"><a class="tpl-dl" href="/download/xlsx/" download><button type="button" class="primary">⬇ Download the free Excel template</button></a> <a href="#tpl-next"><button type="button">Or let PlannedOut do the maths →</button></a> <span class="muted small">No email, no sign-up</span></p>
+    {% else %}
     <p class="hero-actions">{% if user.is_authenticated %}<a href="/app"><button class="primary">Open Dashboard</button></a>{% else %}<a href="/app?local=1"><button class="primary">Start free, no sign-up</button></a> <a href="/app?demo=1"><button type="button">Try live demo</button></a>{% endif %} <span class="muted small">Encrypted in your browser · No bank or SMS access</span></p>
+    {% endif %}
   </section>
   {% if g.templates %}
   <section class="card tpl-box" aria-labelledby="tpl-h">
     <h2 id="tpl-h">Download free household budget templates (.xlsx &amp; .csv) — no email required</h2>
     <p>Start in Excel or Google Sheets right away, or import either file into PlannedOut in one click. Pre-filled with Indian household categories (Salary, Rent, EMIs, Househelps, Tuitions, Groceries, Credit Cards, SIPs and Annual Sinking Funds):</p>
     <p class="row">
-      <a class="tpl-dl" href="{% static 'templates/indian-household-budget-template.xlsx' %}" download><button type="button" class="primary">⬇ Download Excel template (.xlsx)</button></a>
-      <a class="tpl-dl" href="{% static 'templates/monthly-budget-template.csv' %}" download><button type="button">⬇ Download CSV template (.csv)</button></a>
+      <a class="tpl-dl" href="/download/xlsx/" download><button type="button" class="primary">⬇ Download Excel template (.xlsx)</button></a>
+      <a class="tpl-dl" href="/download/csv/" download><button type="button">⬇ Download CSV template (.csv)</button></a>
       <a href="/app?demo=1"><button type="button">Open interactive demo in browser →</button></a>
     </p>
+    <div class="tpl-next" id="tpl-next">
+      <h3>Filled it in? Get the charts without writing a single formula</h3>
+      <p>Drop the sheet into PlannedOut and it works out what you can still spend this month, whether the month added to your savings, a 12-month view and where the money goes. It runs in your browser: the file is never uploaded, and you don't need an account to try it.</p>
+      <p class="row"><a href="{% if user.is_authenticated %}/app?start=import{% else %}/app?local=1&amp;start=import{% endif %}"><button type="button" class="primary">Import my sheet into PlannedOut →</button></a>
+        {% if not user.is_authenticated %}<a href="/app?local=1"><button type="button">Skip the sheet, start typing entries</button></a>{% endif %}</p>
+    </div>
   </section>
   {% endif %}
   {% if calc_cta %}<p class="card">{{ calc_cta.1 }} <a href="/calculators/{{ calc_cta.0 }}/">{{ calc_cta.2 }}</a> No sign-in needed.</p>{% endif %}

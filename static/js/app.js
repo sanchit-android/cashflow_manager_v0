@@ -10,7 +10,7 @@ import * as N from "./insights.js";
 import { stackedBars, lines, hbars, money } from "./charts.js";
 import { catIcon } from "./icons.js";
 import { setCurrency, currencyOptions, guessCurrency, compact } from "./currency.js";
-import { track, startTracking } from "./track.js";
+import { track, funnel, startTracking } from "./track.js";
 import { viewAdmin, ADMIN_VIEWS } from "./admin.js";
 import * as F from "./formula.js";
 import { mountGamesCloud } from "./games.js";
@@ -109,9 +109,11 @@ async function start() {
     }
     if (store.isLocal) {
       track("local:open");
+      funnel("open-local");
       await store.unlock("local");
       return afterUnlock();
     }
+    funnel("signed-in");
     if (!store.vault) return setupVault();
     const remembered = await device.load(store.email);
     if (remembered) {
@@ -123,6 +125,7 @@ async function start() {
 
 // ================= vault setup =================
 function setupVault() {
+  funnel("vault-seen");
   html(`<div class="narrow card">
     <h1>Lock your data with a passphrase</h1>
     <p>Everything you enter is encrypted on this device before it's saved. The passphrase is the key. We never see it.</p>
@@ -151,28 +154,29 @@ function showRecoveryKeys(created) {
     <div class="keys">${keys.map((k, i) => `<div>${i + 1}. ${k}</div>`).join("")}</div>
     <p class="row"><button id="dl">Download as text file</button><button id="pr">Print</button></p>
     <label><input type="checkbox" id="ack" style="width:auto"> I've saved my recovery keys and understand they can't be recovered</label>
-    <label for="check">To confirm, type recovery key 1</label>
-    <input id="check" autocomplete="off" spellcheck="false">
+    <p class="muted small">You can view, add or replace recovery keys later in Settings while unlocked.</p>
     <p><button class="primary" id="done">Finish setup</button></p>
     <p class="error" id="err" role="alert"></p></div>`);
   const text = `PlannedOut recovery keys for ${store.email}\nCreated ${today()}\n\n` + keys.map((k, i) => `${i + 1}. ${k}`).join("\n") +
     "\n\nAny one of these unlocks your data. If you lose your passphrase and all of these, your data cannot be recovered.\n";
   $("#dl").onclick = () => {
+    track("vault:keys-downloaded");
     const a = document.createElement("a");
     a.href = URL.createObjectURL(new Blob([text], { type: "text/plain" }));
     a.download = "cashflow-recovery-keys.txt"; a.click();
   };
-  $("#pr").onclick = () => window.print();
+  $("#pr").onclick = () => { track("vault:keys-printed"); window.print(); };
   $("#done").onclick = async () => {
     if (!$("#ack").checked) return showError(new Error("Tick the box to confirm you've saved the keys."));
-    if (C.normalizeRecoveryKey($("#check").value) !== C.normalizeRecoveryKey(keys[0])) return showError(new Error("That doesn't match recovery key 1."));
     try {
+      $("#done").disabled = true; $("#done").textContent = "Saving…";
       const r = await api("/api/vault", { method: "POST", body: created.payload });
       store.vault = r.vault;
       await device.save(store.email, created.dataKey);
       await store.unlock(created.dataKey);
+      funnel("vault-created");
       afterUnlock();
-    } catch (e) { showError(e); }
+    } catch (e) { showError(e); $("#done").disabled = false; $("#done").textContent = "Finish setup"; }
   };
 }
 
@@ -239,8 +243,34 @@ async function afterUnlock() {
   S.tab = "month";
   S.period = E.periodOf(today(), s.data);
   renderTabs(); render();
+  updateLocalBar();
+  // From the template page's "Import my sheet" button.
+  if (!S.startDone && new URLSearchParams(location.search).get("start") === "import") { S.startDone = true; goTab("import"); }
   migrateCloses().catch(() => {});
 }
+
+// ---- Funnel + the "save to an account" nudge for visitors using the app without one.
+// The top bar starts generic; once someone has real entries it names how many are at risk in this browser.
+function updateLocalBar() {
+  if (!store.isLocal) return;
+  const el = document.getElementById("local-bar-text"), btn = document.getElementById("local-save");
+  const n = store.ofType("transaction").length;
+  if (!el || n < 3) return;
+  el.innerHTML = `<strong>You've added ${n} entries.</strong> They're only in this browser: clearing site data or switching phones loses them. Saving them to a free account takes about a minute, and they stay encrypted with a key only you hold.`;
+  if (btn) btn.textContent = `Save my ${n} entries →`;
+  if (!S.nudged) { S.nudged = true; track("local:nudge-shown"); funnel("nudge-shown"); }
+}
+window.addEventListener("po:saved", (e) => {
+  if (!(e.detail?.types || []).includes("transaction")) return;
+  const n = store.ofType("transaction").length;
+  if (n >= 1) funnel("first-entry");
+  if (n >= 5) funnel("five-entries");
+  updateLocalBar();
+});
+document.addEventListener("click", (e) => {
+  const a = e.target.closest(".local-bar a, .demo-head-cta a[href='/login/']");
+  if (a && store.isLocal) { track("local:save-click", 1, true); funnel("save-click"); }
+}, true);
 
 // Records made before sign-up (/app?local=1) are re-encrypted with the account key and saved to the account.
 async function importLocalScreen() {
@@ -264,7 +294,7 @@ async function importLocalScreen() {
       });
       await store.save(items);
       await clearLocal();
-      track("local:imported");
+      track("local:imported"); funnel("local-imported");
       afterUnlock();
     } catch (e) { showError(e); $("#imp").disabled = false; $("#imp").textContent = "Move them into my account"; }
   };
@@ -287,9 +317,13 @@ async function migrateCloses() {
   if (cur !== S.period) { S.period = cur; if (isMonthTab()) render(); }
 }
 
-// First-run setup: a short wizard. Theme, motion, cards etc. use defaults and live in Settings.
+// First-run setup: one screen, one optional question. Everything else (funding mode, salary day, pay-cycle months,
+// balances, theme) has a sensible default and lives in Settings. Visitors used to drop out of the old 4-step wizard
+// at steps 2–3, before seeing anything, so the month now opens first and questions come later.
+// ?start=import (from the template download) skips straight to the importer.
 function onboarding() {
-  const w = { step: 0, currency: guessCurrency(), fm: "salary", samt: "", sday: "", cycle: false, other: "", ob: "", sv: "", show: new Set([0, 1, 3]) };
+  const w = { currency: guessCurrency(), fm: "salary", samt: "", other: "", sv: "" };
+  const startImport = new URLSearchParams(location.search).get("start") === "import";
   // Came from a free calculator's "Track this with your real numbers": start with what they typed there.
   try {
     const pre = JSON.parse(localStorage.getItem("po-prefill") || "null");
@@ -302,92 +336,49 @@ function onboarding() {
       track("onboard:from-calc");
     }
   } catch (e) { /* ignore */ }
-  const STEPS = ["Basics", "Income", "Money today", "What to show"];
-  const FUND = [["salary", "Salary", "A regular paycheque"], ["savings", "Savings", "Living off savings, no regular salary"], ["both", "Both", "Salary plus drawing on savings"]];
-  const OB_SHOW = [
-    ["Free to spend", "what's left to pay"],
-    ["Did I save", "savings rate"],
-    ["Card bills", "card bills"],
-    ["Where money goes", "totals by category"],
-    ["Runway", "runway"],
-  ];
-  const val = (id) => { const el = $("#" + id); return el ? el.value : ""; };
-  const grab = () => {
-    for (const k of ["samt", "sday", "other", "ob", "sv"]) if ($("#" + k)) w[k] = val(k);
-    if ($("#cur")) w.currency = val("cur");
-    if ($("#cycle")) w.cycle = $("#cycle").checked;
+  const finish = async (then) => {
+    const fm = w.fm, salaried = fm !== "savings";
+    const nowIso = new Date().toISOString();
+    // Default pins: free to spend, did I save, where money goes.
+    const pins = [["Free to spend", "what's left to pay"], ["Did I save", "savings rate"], ["Where money goes", "totals by category"]]
+      .map(([title, cmd]) => ({ id: Math.random().toString(36).slice(2, 9), cmd, title, last_viewed_at: nowIso }));
+    const settings = { funding_mode: fm, theme: document.documentElement.dataset.theme || "excel", closing_migrated: true, currency: w.currency,
+      period_mode: "calendar", cycle_day: null, pins, pins_intro_done: true, quick_start: true };
+    const period = E.periodOf(today(), settings);
+    const items = [{ type: "settings", data: settings },
+      { type: "account", data: { name: "Main account", kind: "bank", role: "spending", is_default_spending: true, opening_balance: 0, opening_period: period } }];
+    if (+w.sv) items.push({ type: "account", data: { name: "Savings", kind: "bank", role: "savings", balance: +w.sv, liquid: true } });
+    if (salaried && +w.samt) items.push({ type: "income", data: { label: "Salary", kind: "salary", amount: +w.samt, day: null } });
+    if (+w.other) items.push({ type: "income", data: { label: "Other income", kind: "other", amount: +w.other } });
+    await store.save(items);
+    track("onboard:" + fm);
+    funnel("setup-done");
+    await afterUnlock();
+    if (then === "import") { funnel("start-import"); goTab("import"); }
+    else if (!isPhone()) { try { openChat({ accountId: viewAccount(), mode: "type", focus: true }); } catch (e) { /* ignore */ } }
   };
-  const body = () => {
-    if (w.step === 0) return `<h1>Welcome! Let's set up your month</h1>
-      <p class="muted">Four quick steps. Leave anything blank you're unsure of.${w.from ? " We've filled in the numbers from the calculator." : ""}</p>
-      <label for="cur">Currency</label><select id="cur">${currencyOptions(w.currency)}</select>
-      <label>How is your household funded?</label>
-      <div class="ob-choices">${FUND.map(([k, t, d]) => `<button type="button" class="ob-choice ${w.fm === k ? "on" : ""}" data-fm="${k}" aria-pressed="${w.fm === k}"><strong>${t}</strong><span class="muted">${d}</span></button>`).join("")}</div>`;
-    if (w.step === 1) return `<h1>Your income</h1>
-      ${w.fm !== "savings" ? `<label for="samt">Monthly take-home salary</label><input id="samt" type="number" min="0" inputmode="decimal" placeholder="e.g. 85000" value="${esc(w.samt)}">
-      <label for="sday">Salary usually arrives on day</label><input id="sday" type="number" min="1" max="31" inputmode="numeric" placeholder="e.g. 26" value="${esc(w.sday)}">
-      <label><input type="checkbox" id="cycle" style="width:auto" ${w.cycle ? "checked" : ""}> Run my months from salary day to salary day</label>` : ""}
-      <label for="other">Other regular monthly income (rent, interest), if any</label><input id="other" type="number" min="0" inputmode="decimal" placeholder="0" value="${esc(w.other)}">`;
-    if (w.step === 2) return `<h1>Your money today</h1>
-      <label for="ob">Current balance of your main spending account</label><input id="ob" type="number" inputmode="decimal" placeholder="e.g. 150000" value="${esc(w.ob)}">
-      <label for="sv">Liquid savings outside it (FDs, savings accounts, mutual funds), roughly</label><input id="sv" type="number" min="0" inputmode="decimal" placeholder="0" value="${esc(w.sv)}">
-      <p class="muted">You can add more accounts and cards later.</p>`;
-    return `<h1>What do you want to see first?</h1>
-      <p class="muted">Pick up to three answers to keep pinned on your Home and Review boards. You can pin or unpin anything later.</p>
-      <div class="msg-chips" style="margin:12px 0">${OB_SHOW.map(([l], i) => `<button type="button" class="chat-chip ${w.show.has(i) ? "on" : ""}" data-obshow="${i}" aria-pressed="${w.show.has(i)}">${esc(l)}</button>`).join("")}</div>`;
-  };
-  const draw = () => {
-    html(`<div class="narrow card ob">
-      <ol class="ob-steps" aria-label="Setup progress">${STEPS.map((s, i) => `<li class="${i < w.step ? "done" : i === w.step ? "on" : ""}" ${i === w.step ? 'aria-current="step"' : ""}>${s}</li>`).join("")}</ol>
-      ${body()}
-      <p class="ob-nav">${w.step ? `<button type="button" id="back">Back</button>` : "<span></span>"}
-        <button class="primary" id="next">${w.step === STEPS.length - 1 ? "Finish" : "Next"}</button></p>
-      <p class="error" id="err" role="alert"></p></div>`);
-    $$("[data-fm]").forEach((b) => (b.onclick = () => { grab(); w.fm = b.dataset.fm; draw(); }));
-    $$("[data-obshow]").forEach((b) => (b.onclick = () => {
-      const i = +b.dataset.obshow;
-      if (w.show.has(i)) w.show.delete(i); else if (w.show.size < 3) w.show.add(i);
-      draw();
-    }));
-    if ($("#back")) $("#back").onclick = () => { grab(); w.step--; draw(); };
-    $("#next").onclick = next;
-    root.querySelectorAll("input").forEach((i) => i.addEventListener("keydown", (e) => { if (e.key === "Enter") next(); }));
-    (root.querySelector(".ob input, .ob select"))?.focus();
-  };
-  const next = async () => {
+  if (startImport) { track("onboard:from-template"); return finish("import").catch(showError); }
+  funnel("setup-seen");
+  html(`<div class="narrow card ob">
+    <h1>See what you can still spend this month</h1>
+    <p class="muted">One number to start. Leave it blank if you'd rather just look around.${w.from ? " We've brought over your numbers from the calculator." : ""}</p>
+    <label for="samt">Monthly take-home income${w.fm === "savings" ? " (skip if you live off savings)" : ""}</label>
+    <div class="row" style="gap:8px;align-items:center"><select id="cur" style="max-width:110px" aria-label="Currency">${currencyOptions(w.currency)}</select>
+      <input id="samt" type="number" min="0" inputmode="decimal" placeholder="e.g. 85000" value="${esc(w.samt)}" style="flex:1"></div>
+    <p class="ob-nav" style="margin-top:16px"><button type="button" class="link" id="imp">Have an Excel or CSV budget? Import it</button>
+      <button class="primary" id="next">Show my month →</button></p>
+    <p class="muted small">Salary day, savings, cards and themes can be set any time in Settings. Nothing you type leaves this device unencrypted.</p>
+    <p class="error" id="err" role="alert"></p></div>`);
+  const grab = () => { w.samt = $("#samt").value; w.currency = $("#cur").value; if (+w.samt && w.fm === "savings") w.fm = "both"; };
+  const go = async (then) => {
     grab();
-    const sday = +w.sday;
-    if (w.sday && (sday < 1 || sday > 31)) return showError(new Error("Salary day should be between 1 and 31."));
-    if (w.step < STEPS.length - 1) { w.step++; track("onboard:step" + (w.step + 1)); return draw(); }
-    try {
-      $("#next").disabled = true;
-      const fm = w.fm, salaried = fm !== "savings", day = salaried && sday ? sday : null;
-      const nowIso = new Date().toISOString();
-      const pins = [...w.show].map((i) => ({ id: Math.random().toString(36).slice(2, 9), cmd: OB_SHOW[i][1], title: OB_SHOW[i][0], last_viewed_at: nowIso }));
-      const settings = { funding_mode: fm, theme: document.documentElement.dataset.theme || "excel", closing_migrated: true, currency: w.currency,
-        period_mode: salaried && w.cycle && day ? "pay_cycle" : "calendar", cycle_day: day, pins, pins_intro_done: true };
-      const period = E.periodOf(today(), settings);
-      const items = [{ type: "settings", data: settings },
-        { type: "account", data: { name: "Main account", kind: "bank", role: "spending", is_default_spending: true, opening_balance: +w.ob || 0, opening_period: period } }];
-      if (+w.sv) items.push({ type: "account", data: { name: "Savings", kind: "bank", role: "savings", balance: +w.sv, liquid: true } });
-      if (salaried && +w.samt) items.push({ type: "income", data: { label: "Salary", kind: "salary", amount: +w.samt, day } });
-      if (+w.other) items.push({ type: "income", data: { label: "Other income", kind: "other", amount: +w.other } });
-      await store.save(items);
-      track("onboard:" + fm);
-      done();
-    } catch (e) { $("#next").disabled = false; showError(e); }
+    $("#next").disabled = true; $("#imp").disabled = true;
+    try { await finish(then); } catch (e) { $("#next").disabled = false; $("#imp").disabled = false; showError(e); }
   };
-  const done = () => {
-    html(`<div class="narrow card ob">
-      <h1>You're all set</h1>
-      <p>Your month is ready. Start by adding a few expenses on the Month screen.</p>
-      <p class="muted">Want to make it yours? In <strong>Settings</strong> you can pick a theme, screen motion and month style, and under <strong>Accounts</strong> add cards, loans and more accounts.</p>
-      <p class="ob-nav"><button type="button" id="toset">Open Settings</button><button class="primary" id="tomonth">Go to my month</button></p></div>`);
-    $("#tomonth").onclick = () => afterUnlock();
-    $("#toset").onclick = () => { track("onboard:to-settings"); afterUnlock(); goTab("settings"); };
-    $("#tomonth").focus();
-  };
-  draw();
+  $("#next").onclick = () => go();
+  $("#imp").onclick = () => go("import");
+  $("#samt").addEventListener("keydown", (e) => { if (e.key === "Enter") go(); });
+  $("#samt").focus();
 }
 
 // ================= tabs =================

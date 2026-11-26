@@ -7,6 +7,8 @@ urlpatterns = [
     path("privacy/", views.privacy),
     path("about/", views.about),
     path("contact/", views.contact),
+    path("healthz", views.healthz),
+    path("download/<str:kind>/", views.template_download),
     path("robots.txt", views.robots_txt),
     path("sitemap.xml", views.sitemap_xml),
     path("llms.txt", views.llms_txt),

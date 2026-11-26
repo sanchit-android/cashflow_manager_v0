@@ -1,0 +1,16 @@
+# Keeps the Render free web service awake so visitors don't wait ~1 minute for a cold start.
+# One always-on free service uses ~720 of Render's 750 free instance-hours a month.
+# GitHub may delay scheduled runs at busy times and pauses them after 60 days without repo activity;
+# if that's a problem, point a free uptime monitor (UptimeRobot, cron-job.org) at the same URL instead.
+name: keep-warm
+on:
+  schedule:
+    - cron: "*/10 * * * *"
+  workflow_dispatch:
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Ping /healthz
+        run: curl -fsS --max-time 90 --retry 2 https://plannedout.in/healthz

@@ -8,11 +8,25 @@ let timer = null;
 
 const clean = (s) => String(s).toLowerCase().replace(/[^a-z0-9:_-]/g, "").slice(0, 48);
 
-export function track(name, n = 1) {
+export function track(name, n = 1, soon = false) {
   const k = clean(name);
   if (!k) return;
   queue.set(k, (queue.get(k) || 0) + n);
-  if (!timer) timer = setTimeout(flush, 30000);
+  if (soon && timer) { clearTimeout(timer); timer = null; }
+  if (!timer) timer = setTimeout(flush, soon ? 3000 : 30000);
+}
+
+// Funnel steps ("funnel:setup-seen", "funnel:first-entry", …) are counted once per browser, so the admin
+// numbers are people, not clicks, even for visitors without an account. Sent within seconds, because
+// people who leave early are the ones we most need to count.
+export function funnel(step) {
+  const k = clean("funnel:" + step);
+  let seen = [];
+  try { seen = JSON.parse(localStorage.getItem("po-funnel") || "[]"); } catch (e) { /* ignore */ }
+  if (!Array.isArray(seen)) seen = [];
+  if (seen.includes(k)) return;
+  try { localStorage.setItem("po-funnel", JSON.stringify([...seen, k].slice(-60))); } catch (e) { /* ignore */ }
+  track(k, 1, true);
 }
 
 function csrf() {

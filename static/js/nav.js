@@ -30,3 +30,11 @@ if (h) {
   mq.addEventListener("change", sync);
 }
 
+
+// Template download: point at the "import it into PlannedOut" next step once the file is on its way.
+document.querySelectorAll(".tpl-dl").forEach((a) => a.addEventListener("click", () => {
+  const next = document.getElementById("tpl-next");
+  if (!next) return;
+  next.classList.add("on");
+  setTimeout(() => next.scrollIntoView({ behavior: "smooth", block: "center" }), 400);
+}));

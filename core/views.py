@@ -163,6 +163,31 @@ def calc_use(request):
     return JsonResponse({"ok": True})
 
 
+TEMPLATE_FILES = {"xlsx": "templates/indian-household-budget-template.xlsx", "csv": "templates/monthly-budget-template.csv"}
+
+
+@require_GET
+def template_download(request, kind):
+    """Counts a template download (no user for visitors, no values), then hands over the static file."""
+    from django.templatetags.static import static
+    if kind not in TEMPLATE_FILES:
+        raise Http404
+    log_event(request.user.id if request.user.is_authenticated else None, f"template:{kind}")
+    r = redirect(static(TEMPLATE_FILES[kind]))
+    r["Cache-Control"] = "no-store"
+    r["X-Robots-Tag"] = "noindex"
+    return r
+
+
+@require_GET
+def healthz(request):
+    """Cheap liveness check for the keep-warm ping (.github/workflows/keep-warm.yml). No database, no page-view row.
+    Render's free plan sleeps after 15 idle minutes; with a visitor every few days almost everyone hit a cold start."""
+    r = HttpResponse("ok", content_type="text/plain")
+    r["Cache-Control"] = "no-store"
+    return r
+
+
 @require_GET
 def robots_txt(request):
     site = settings.SITE_URL

@@ -4,6 +4,11 @@ import { buildDemoRecords } from "./demo.js";
 import { isLocalMode, loadLocal, saveLocal } from "./local.js";
 import { track } from "./track.js";
 
+// Lets the app react to saves (first-entry funnel step, the "save to an account" nudge) without store.js knowing the UI.
+function savedHook(items) {
+  try { if (typeof window !== "undefined") window.dispatchEvent(new CustomEvent("po:saved", { detail: { types: items.map((x) => x.type) } })); } catch (e) { /* ignore */ }
+}
+
 function csrf() {
   const m = document.cookie.match(/(?:^|; )csrftoken=([^;]+)/);
   return m ? decodeURIComponent(m[1]) : "";
@@ -137,6 +142,7 @@ export const store = {
         });
       }
       if (this.isLocal) await saveLocal(this.records());
+      if (!this.isDemo) savedHook(items);
       return items.map((x) => x.id);
     }
     const payload = [], prevVersion = new Map();
@@ -161,6 +167,7 @@ export const store = {
         throw new Error("This data changed on another device. It has been reloaded; make your edit again.");
       }
     }
+    savedHook(items);
     return items.map((x) => x.id);
   },
 

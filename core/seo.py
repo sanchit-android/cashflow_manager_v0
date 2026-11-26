@@ -372,10 +372,10 @@ GUIDES = {
         ],
     },
     "emi-budget-planner-india": {
-        "title": "EMI Budget Planner India: Manage Home, Car & Personal Loan EMIs",
+        "title": "EMI Budget Planner India: How Much EMI Can You Afford? (Free)",
         "h1": "Plan your EMIs before they plan your month",
-        "description": "See what share of your take-home salary goes to EMIs, separate fixed loan commitments from "
-                       "day-to-day spending, and test how finishing or prepaying a loan changes your future savings.",
+        "description": "Free EMI budget planner for India: see what share of your salary goes to home, car and personal "
+                       "loan EMIs, the safe limit, and how prepaying or closing a loan changes your monthly savings.",
         "nav": "EMI & debt-free planner",
         "intro": "Between a home loan, a car loan and credit card EMIs, fixed repayments can quietly eat half your "
                  "in-hand salary before the 5th of the month. PlannedOut separates fixed commitments from flexible "
@@ -420,10 +420,10 @@ GUIDES = {
         ],
     },
     "private-ynab-mint-alternative": {
-        "title": "Private Alternative to YNAB, Mint & Monarch: No Plaid, Encrypted, Free",
+        "title": "Free YNAB & Mint Alternative: Private, No Bank Linking",
         "h1": "A private alternative to YNAB and Mint — no bank linking, no subscription",
-        "description": "Looking for a budget planner that doesn't use Plaid or charge $100+ a year? PlannedOut gives "
-                       "you spreadsheet-speed entry, cash-flow analytics, future projections and end-to-end encryption.",
+        "description": "A free YNAB and Mint alternative that never asks for your bank login. Spreadsheet-style entry, "
+                       "monthly cash-flow verdicts and projections, encrypted in your browser. Compare features here.",
         "nav": "Private YNAB & Mint alternative",
         "intro": "Most popular budget apps require connecting your bank through Plaid or Finicity, store your "
                  "transactions in plaintext on their servers, and charge $90–$120 a year. PlannedOut is a free, "
@@ -522,10 +522,10 @@ GUIDES = {
         ],
     },
     "first-salary-budget-planner-india": {
-        "title": "First Salary Budget Planner for India: How to Split Your In-Hand Pay (Free)",
+        "title": "First Salary Budget India: How to Split Your In-Hand Pay (Free Calculator)",
         "h1": "Just started earning? Plan your first salary before lifestyle creep sets in",
-        "description": "Free first-salary budget planner for freshers and young earners in India. Split in-hand pay "
-                       "across rent or PG, family support, SIPs and fun, and see how much you actually save each month.",
+        "description": "Got your first salary? A simple split for freshers in India: rent or PG, sending money home, "
+                       "SIPs and fun, with a free calculator and worked ₹50,000 and ₹80,000 examples. No sign-up.",
         "nav": "First-salary planner (India)",
         "intro": "Your offer letter shows CTC, but your bank account sees in-hand pay after PF, tax and deductions. "
                  "Add PG or flat rent, food delivery, sending money home, a first credit card and a starter SIP, and it "
@@ -578,10 +578,10 @@ GUIDES = {
         ],
     },
     "festival-wedding-budget-planner-india": {
-        "title": "Diwali, Festival & Wedding Budget Planner for India (Sinking Funds in ₹)",
+        "title": "Wedding & Diwali Budget Planner India: Free Calculator in ₹",
         "h1": "Enjoy Diwali, weddings and family functions without breaking your monthly budget",
-        "description": "Plan ahead for Diwali gifts, gold, travel, Rakhi, Eid, Onam and Indian wedding expenses in "
-                       "rupees. Keep festival and wedding spending separate from regular monthly bills.",
+        "description": "Free wedding and festival budget planner for Indian families: add up venue, catering, gold, gifts "
+                       "and travel in ₹, then see how much to set aside each month until the date. No sign-up.",
         "nav": "Festival & wedding planner (India)",
         "intro": "In Indian households, October to February can wipe out six months of careful saving: Diwali gifts and "
                  "staff bonuses, home decor, gold or electronics, travel home, and two or three family weddings. When "
@@ -630,10 +630,10 @@ GUIDES = {
         ],
     },
     "child-education-savings-planner-india": {
-        "title": "Child Education Expense & Savings Planner for India: School & College Fees",
+        "title": "Child Education Cost Calculator India: School & College Fees Plan",
         "h1": "Plan for yearly school fees today and college costs tomorrow",
-        "description": "Plan child education costs in India: separate annual school admission and tuition fees from "
-                       "monthly spending, and project your family savings to your child's college year with inflation.",
+        "description": "Plan your child's school and college costs in India: annual fees, admission charges and "
+                       "inflation, with how much to save each month. Free planner and calculator, no sign-up.",
         "nav": "Child education planner (India)",
         "intro": "Education is often the fastest-growing cost for an Indian family: monthly tuition and bus fees, big "
                  "April admission and annual charges, coaching classes, and a college corpus waiting ten or fifteen "
@@ -733,10 +733,10 @@ GUIDES = {
         ],
     },
     "freelance-irregular-income-budget": {
-        "title": "How to Budget with Irregular or Freelance Income: Cash-Flow & Runway Planner",
+        "title": "How to Budget on Irregular or Freelance Income (Free Planner)",
         "h1": "A cash-flow planner for freelancers, consultants and uneven paychecks",
-        "description": "Budgeting with variable, freelance, commission or business income? Track good and lean months, "
-                       "separate fixed baseline costs, and always know how many months your cash buffer lasts.",
+        "description": "Budgeting as a freelancer or consultant with income that changes every month? Set a baseline, "
+                       "smooth good and lean months, and see how many months your buffer lasts. Free, no bank access.",
         "nav": "Freelance & irregular income",
         "intro": "Standard budget apps assume the same paycheck lands on the 1st of every month. When you freelance, "
                  "consult, run a small studio or earn commissions, one month brings three client invoices at once and "
@@ -1171,13 +1171,14 @@ CALCULATORS = {
         ],
     },
     "emergency-fund": {
-        "title": "Emergency Fund Calculator: How Many Months Do I Need? (Free)",
+        "title": "Emergency Fund Calculator India: 3, 6 or 12 Months? (Free, ₹)",
         "h1": "Emergency fund calculator",
-        "description": "Free emergency fund calculator: work out how many months of expenses to keep, your target "
-                       "amount, the gap to close and how long it takes to get there. No sign-in needed.",
+        "description": "How much emergency fund should you have? Enter your essential monthly costs to get a 3, 6 or "
+                       "12-month target in ₹, the gap to close and how long it takes. Free, no sign-in.",
         "nav": "Emergency fund",
-        "intro": "An emergency fund covers your essential costs if income stops or a big bill lands. Enter your "
-                 "essential monthly spending and your situation to get a target.",
+        "intro": "Short answer: keep 3 months of essential costs if you have a steady salary and a second earner, "
+                 "6 months if you're the only earner, and 9–12 months if you're freelance or self-employed. "
+                 "Enter your essential monthly spending below to turn that into a rupee target and a timeline.",
         "how": ["Target = essential monthly expenses × months of cover",
                 "Months of cover is suggested from how steady your income is; you can change it",
                 "Gap = target minus what you have already set aside",
@@ -1213,6 +1214,13 @@ CALCULATORS = {
              "A common rule is 3 months with a stable salary and a second earner, 6 months for a single salaried "
              "earner, and 9–12 months if you are self-employed, freelance or in an unstable industry. "
              "Add more if you support dependents or have large EMIs."),
+            ("How do I use the emergency fund calculator?",
+             "Enter your essential monthly expenses, pick how steady your income is (it suggests 3, 6 or 9+ months, "
+             "and you can change it), then add what you've already saved and what you can add each month. It shows "
+             "your target, the gap and how many months it takes to get there."),
+            ("Is a 3-month or 6-month emergency fund enough?",
+             "3 months suits a household with two steady incomes. Go for 6 months if one salary pays the bills, you "
+             "have EMIs or dependents, or your industry has layoffs. Freelancers and business owners usually need 9–12."),
             ("Which expenses count as essential?",
              "Rent or home-loan EMI, other EMIs, groceries, utilities, insurance premiums, school fees, medicines "
              "and transport. Leave out eating out, shopping, holidays and investments like SIPs that can be paused."),
@@ -1313,7 +1321,7 @@ CALCULATORS = {
         ],
     },
 }
-CALC_UPDATED = "2026-10-28"  # bump when calculator content changes; shown on the page
+CALC_UPDATED = "2026-11-26"  # bump when calculator content changes; shown on the page
 
 CALC_HUB = {
     "title": "Free Money Calculators: Savings Runway, Emergency Fund, Sinking Fund, 50/30/20",

@@ -468,6 +468,9 @@ table.compare tfoot th, table.compare tfoot td { background: var(--surface-2); f
 .landing .cta .hero-actions { justify-content: center; }
 .tpl-box { border-left: 4px solid var(--accent); }
 .tpl-dl { text-decoration: none; }
+.tpl-next { margin-top: 16px; padding: 14px 16px; border: 1px dashed var(--border); border-radius: var(--radius, 8px); background: var(--surface-2); transition: border-color .3s, box-shadow .3s; }
+.tpl-next h3 { margin: 0 0 6px; }
+.tpl-next.on { border-style: solid; border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 25%, transparent); }
 .demo-head-cta { display: inline-flex; align-items: center; gap: 8px; }
 .demo-head-cta a { text-decoration: none; }
 .demo-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; max-width: 1120px; margin: 10px auto 0; padding: 10px 16px; background: var(--warn-bg); border: 1px solid var(--border); border-left: 4px solid var(--accent); border-radius: var(--radius); font-size: 13px; box-sizing: border-box; }

@@ -103,6 +103,15 @@ function business(box, d) {
       metric("Week-1 retention", wk1 == null ? "—" : wk1 + "%", "latest signup week"),
       metric("Stuck at sign-up", `<span class="${k.stalled_signups ? "bad" : ""}">${num(k.stalled_signups)}</span>`, "no vault created"))}
     ${card("New and returning users", bars("b-users"), "Bars: people who used the app with their own data each day: new (signed up that day), returning, and not signed up yet (using it in their browser only). Line: sign-ups. Demo visits are not counted.")}
+    ${card("Visitor funnel (people, not clicks)", (() => {
+      const FUN = [["open-local", "Opened the app without an account"], ["setup-seen", "Saw the quick start"], ["setup-done", "Finished quick start"],
+        ["start-import", "Went straight to import"], ["first-entry", "Added a first entry"], ["five-entries", "Added 5+ entries"],
+        ["nudge-shown", "Saw \"save your entries\" prompt"], ["save-click", "Clicked save / create account"], ["signed-in", "Signed in"],
+        ["vault-seen", "Saw the passphrase step"], ["vault-created", "Created a vault"], ["local-imported", "Moved browser entries into the account"]];
+      const v = (e) => (life["funnel:" + e] || { count: 0 }).count;
+      const first = v("open-local");
+      return table(["Step", "People", "Of visitors"], FUN.map(([e, l]) => [esc(l), num(v(e)), pct(v(e), first)]));
+    })(), "Each step counts once per browser, for visitors with or without an account. Steps were added on 26 Nov 2026, so earlier visits aren't included.")}
     <div class="adm-2">
       ${card("Activation funnel", table(["Step", "Users", "Of sign-ups", "Of previous step"],
         f.map((r, i) => [esc(r.label), num(r.value), pct(r.value, f[0].value), i ? pct(r.value, f[i - 1].value) : ""])),
@@ -139,8 +148,9 @@ function business(box, d) {
         ["Unlock: remembered device", lc("unlock:remembered")], ["Unlock: passphrase", lc("unlock:passphrase")],
         ["Unlock: recovery key (forgot passphrase)", lc("unlock:recovery")],
         ["Setup: salary / savings / both", `${lc("onboard:salary")} / ${lc("onboard:savings")} / ${lc("onboard:both")}`],
-        ["Setup wizard: reached step 2 / step 3 / opened Settings after", `${lc("onboard:step2")} / ${lc("onboard:step3")} / ${lc("onboard:to-settings")}`],
+        ["Setup: from calculator / from template download (old wizard: step 2 / step 3)", `${lc("onboard:from-calc")} / ${lc("onboard:from-template")} (${lc("onboard:step2")} / ${lc("onboard:step3")})`],
         ["Imports: workbook / xlsx / csv", `${lc("import:workbook")} / ${lc("import:xlsx")} / ${lc("import:csv")}`],
+        ["Template downloads: xlsx / csv", `${lc("template:xlsx")} / ${lc("template:csv")}`],
         ["No-account use moved into a new account", lc("local:imported")],
         ["App opened", lc("app:open")]]))}
     </div>
