@@ -15,7 +15,7 @@ import { viewAdmin, ADMIN_VIEWS } from "./admin.js";
 import * as F from "./formula.js";
 import { mountGamesCloud } from "./games.js";
 import { loadLocal, hasLocal, clearLocal } from "./local.js";
-import { initChat, openChat, CHAT_ICON, ensureDock, runPinned } from "./chat.js";
+import { initChat, openChat, prefillChat, CHAT_ICON, ensureDock, runPinned } from "./chat.js";
 
 const root = document.getElementById("root");
 const tabsEl = document.getElementById("tabs");
@@ -231,6 +231,10 @@ const S = { tab: "month", period: E.periodOf(today()) };
 const db = () => E.index(store.records());
 const settingsRec = () => store.ofType("settings")[0];
 
+window.addEventListener("popstate", (e) => {
+  const t = e.state && e.state.tab;
+  if (t && settingsRec() && t !== S.tab) goTab(t, true, true);
+});
 async function afterUnlock() {
   // Signed in with data still sitting in this browser from before sign-up: offer to move it into the account.
   if (!store.isDemo && !store.isLocal && !S.localChecked) {
@@ -244,6 +248,7 @@ async function afterUnlock() {
   setCurrency(s.data.currency);
   S.tab = "month";
   S.period = E.periodOf(today(), s.data);
+  try { history.replaceState({ tab: S.tab }, "", location.pathname + location.search); } catch (e) { /* ignore */ }
   renderTabs(); render();
   updateLocalBar();
   // From the template page's "Import my sheet" button.
@@ -265,9 +270,14 @@ function updateLocalBar() {
 window.addEventListener("po:saved", (e) => {
   if (!(e.detail?.types || []).includes("transaction")) return;
   const n = store.ofType("transaction").length;
-  if (n >= 1) funnel("first-entry");
+  if (n >= 1) { funnel("first-entry"); S.importAbandoned = false; }
   if (n >= 5) funnel("five-entries");
   updateLocalBar();
+  // Keep the setup checklist and the first-entry card in step with entries made from chat or the sheet.
+  if (S.tab === "month" && setupInfo() && setupInfo().su.state !== "done") {
+    if (n === 1 || document.querySelector(".first-entry")) setTimeout(() => { if (S.tab === "month") render(); }, 0);
+    else { document.getElementById("setup")?.remove(); mountSetup(); }
+  }
 });
 document.addEventListener("click", (e) => {
   const a = e.target.closest(".local-bar a, .demo-head-cta a[href='/login/']");
@@ -319,68 +329,284 @@ async function migrateCloses() {
   if (cur !== S.period) { S.period = cur; if (isMonthTab()) render(); }
 }
 
-// First-run setup: one screen, one optional question. Everything else (funding mode, salary day, pay-cycle months,
-// balances, theme) has a sensible default and lives in Settings. Visitors used to drop out of the old 4-step wizard
-// at steps 2–3, before seeing anything, so the month now opens first and questions come later.
-// ?start=import (from the template download) skips straight to the importer.
+// ================= first-run setup (lives on Home) =================
+// Research on popular finance apps (see the project doc "cashflow-onboarding-redesign"): manual-entry apps ask for one or
+// two numbers and go straight to the main screen; Monarch/YNAB keep unfinished setup as a checklist on the dashboard.
+// So there is no separate setup screen any more: first run saves defaults silently and opens Home, where a small setup
+// card (and later a checklist) sits on top until it's done. Whatever route someone takes (Back, reload, a cancelled
+// import), Home tells them what to do next, and nothing they didn't enter is shown as ₹0.
 function onboarding() {
-  const w = { currency: guessCurrency(), fm: "salary", samt: "", other: "", sv: "" };
   const startImport = new URLSearchParams(location.search).get("start") === "import";
-  // Came from a free calculator's "Track this with your real numbers": start with what they typed there.
+  const pre = {};
+  // Came from a free calculator's "Track this with your real numbers": the setup card starts with what they typed there.
   try {
-    const pre = JSON.parse(localStorage.getItem("po-prefill") || "null");
+    const p = JSON.parse(localStorage.getItem("po-prefill") || "null");
     localStorage.removeItem("po-prefill");
-    if (pre && Date.now() - pre.at < 24 * 3600e3) {
-      for (const k of ["fm", "samt", "other", "sv"]) if (pre.v && pre.v[k] !== undefined) w[k] = String(pre.v[k]);
-      if (!["salary", "savings", "both"].includes(w.fm)) w.fm = "salary";
-      if (pre.currency && /^[A-Z]{3}$/.test(pre.currency)) w.currency = pre.currency;
-      if (pre.v && Object.keys(pre.v).length) w.from = pre.calc;
-      track("onboard:from-calc");
+    if (p && Date.now() - p.at < 24 * 3600e3 && p.v) {
+      for (const k of ["fm", "samt", "other", "sv"]) if (p.v[k] !== undefined) pre[k] = String(p.v[k]);
+      if (p.currency && /^[A-Z]{3}$/.test(p.currency)) pre.currency = p.currency;
+      if (Object.keys(p.v).length) { pre.from = p.calc; track("onboard:from-calc"); }
     }
   } catch (e) { /* ignore */ }
-  const finish = async (then) => {
-    const fm = w.fm, salaried = fm !== "savings";
-    const nowIso = new Date().toISOString();
-    // Default pins: free to spend, did I save, where money goes.
-    const pins = [["Free to spend", "what's left to pay"], ["Did I save", "savings rate"], ["Where money goes", "totals by category"]]
-      .map(([title, cmd]) => ({ id: Math.random().toString(36).slice(2, 9), cmd, title, last_viewed_at: nowIso }));
-    const settings = { funding_mode: fm, theme: document.documentElement.dataset.theme || "sky", closing_migrated: true, currency: w.currency,
-      period_mode: "calendar", cycle_day: null, pins, pins_intro_done: true, quick_start: true };
-    const period = E.periodOf(today(), settings);
-    const items = [{ type: "settings", data: settings },
-      { type: "account", data: { name: "Main account", kind: "bank", role: "spending", is_default_spending: true, opening_balance: 0, opening_period: period } }];
-    if (+w.sv) items.push({ type: "account", data: { name: "Savings", kind: "bank", role: "savings", balance: +w.sv, liquid: true } });
-    if (salaried && +w.samt) items.push({ type: "income", data: { label: "Salary", kind: "salary", amount: +w.samt, day: null } });
-    if (+w.other) items.push({ type: "income", data: { label: "Other income", kind: "other", amount: +w.other } });
-    await store.save(items);
-    track("onboard:" + fm);
-    funnel("setup-done");
-    await afterUnlock();
-    if (then === "import") { funnel("start-import"); goTab("import"); }
-    else if (!isPhone()) { try { openChat({ accountId: viewAccount(), mode: "type", focus: true }); } catch (e) { /* ignore */ } }
+  S.setupPrefill = pre;
+  const nowIso = new Date().toISOString();
+  const pins = [["Free to spend", "what's left to pay"], ["Did I save", "savings rate"], ["Where money goes", "totals by category"]]
+    .map(([title, cmd]) => ({ id: Math.random().toString(36).slice(2, 9), cmd, title, last_viewed_at: nowIso }));
+  const type = pre.fm === "savings" ? "savings" : "salary";
+  const settings = { funding_mode: type, theme: document.documentElement.dataset.theme || "excel", closing_migrated: true,
+    currency: pre.currency || guessCurrency(), period_mode: "calendar", cycle_day: null, pins, pins_intro_done: true,
+    setup: { state: "new", income_type: type, balance_known: false, savings_known: false, notfor: [] } };
+  const period = E.periodOf(today(), settings);
+  store.save([{ type: "settings", data: settings },
+    { type: "account", data: { name: "Main account", kind: "bank", role: "spending", is_default_spending: true, opening_balance: 0, opening_period: period } }])
+    .then(async () => {
+      track("onboard:defaults"); funnel("setup-defaults");
+      if (startImport) track("onboard:from-template");
+      await afterUnlock();
+    }).catch((e) => html(`<p class="error">${esc(e.message)}</p>`));
+}
+
+/** Where setup stands. null for accounts set up before this existed (treated as done). */
+function setupInfo() {
+  const s = settingsRec();
+  if (!s) return null;
+  let su = s.data.setup;
+  if (!su && s.data.quick_start) su = { state: "partial", income_type: s.data.funding_mode === "savings" ? "savings" : "salary", notfor: [] }; // the short-lived one-question version
+  if (!su) return null;
+  const accts = store.ofType("account");
+  const type = su.income_type || "salary", notfor = su.notfor || [];
+  const items = [
+    ["income", type === "other" ? "Regular monthly income" : "Monthly take-home pay", "to see what's free to spend", store.ofType("income").length > 0, type !== "savings"],
+    ["balance", "Main account balance today", "so the month starts from the right number", !!su.balance_known, true],
+    ["savings", "Savings you can dip into", type === "savings" ? "to see how long they last" : "for your safety net and runway", !!su.savings_known || accts.some((a) => a.data.role === "savings"), true],
+    ["cards", "Credit cards", "to see card bills before they're due", accts.some((a) => a.data.role === "card"), true],
+    ["commitments", "Rent, EMIs and SIPs", "so fixed bills come off free-to-spend", store.ofType("commitment").length > 0, true],
+    ["annual", "Yearly bills", "insurance, school fees, so they don't surprise you", store.ofType("annual").length > 0, true],
+    ["entry", "Your first expense", "type it in plain words, e.g. groceries 1240", store.ofType("transaction").length > 0, true],
+  ].filter((x) => x[4]).map(([k, label, why, has]) => ({ k, label, why, has, done: has || notfor.includes(k) }));
+  const doneCount = items.filter((i) => i.done).length;
+  return { s, su, type, items, doneCount, total: items.length, missing: (k) => { const i = items.find((x) => x.k === k); return !!i && !i.done; } };
+}
+async function saveSetup(patch, extra = []) {
+  const s = settingsRec();
+  const su = { ...(s.data.setup || { state: "partial", income_type: s.data.funding_mode === "savings" ? "savings" : "salary", notfor: [] }), ...patch };
+  const funding_mode = su.income_type === "savings" ? (store.ofType("income").length ? "both" : "savings") : "salary";
+  await store.save([...extra, { id: s.id, type: "settings", data: { ...s.data, funding_mode, setup: su } }]);
+}
+const numOrNull = (v) => { const t = String(v ?? "").replace(/[,\s₹]/g, ""); return t === "" || isNaN(+t) ? null : +t; };
+// The three numbers the setup card and checklist ask for. Each returns records to save (or none).
+function incomeItems(amount, day, type) {
+  if (amount == null) return [];
+  const prev = store.ofType("income")[0];
+  const kind = type === "other" ? "other" : "salary";
+  return [{ id: prev ? prev.id : undefined, type: "income", data: { ...(prev ? prev.data : {}), label: kind === "salary" ? "Salary" : "Regular income", kind, amount, day: day || null } }];
+}
+function balanceItems(amount) {
+  if (amount == null) return [];
+  const main = store.ofType("account").find((a) => a.data.is_default_spending) || store.ofType("account")[0];
+  if (!main) return [];
+  return [{ id: main.id, type: "account", data: { ...main.data, opening_balance: amount, opening_period: S.period } }];
+}
+function savingsItems(amount) {
+  if (amount == null) return [];
+  const sv = store.ofType("account").find((a) => a.data.role === "savings");
+  return [{ id: sv ? sv.id : undefined, type: "account", data: { ...(sv ? sv.data : { name: "Savings", kind: "bank", role: "savings", liquid: true }), balance: amount } }];
+}
+
+/** The setup card, checklist or pill at the top of Home. */
+function mountSetup() {
+  const info = setupInfo();
+  if (!info) return;
+  const { su } = info;
+  if (su.state === "done") return;
+  const box = document.createElement("div");
+  box.id = "setup";
+  root.prepend(box);
+  if (su.state === "new") return setupForm(box, info);
+  if (info.doneCount >= info.total) {
+    saveSetup({ state: "done" }).catch(() => {});
+    funnel("setup-complete");
+    box.className = "card setup-done";
+    box.innerHTML = `<strong>You're all set.</strong> <span class="muted">Everything Home needs is in. Change any of it from Accounts, Plan or Settings.</span>`;
+    return;
+  }
+  if (su.hidden && !S.setupOpen) {
+    box.className = "setup-pill-row";
+    box.innerHTML = `<button type="button" class="setup-pill" id="setup-show">Finish setup · ${info.doneCount}/${info.total} ›</button>`;
+    box.querySelector("#setup-show").onclick = async () => { await saveSetup({ hidden: false }); render(); };
+    return;
+  }
+  setupChecklist(box, info);
+}
+
+function setupForm(box, info) {
+  const p = S.setupPrefill || {};
+  const w = S.setupDraft || (S.setupDraft = { type: info.type === "savings" ? "savings" : p.fm === "savings" ? "savings" : "salary", amt: p.samt || p.other || "", day: "", bal: "", sv: p.sv || "" });
+  funnel("setup-card-shown");
+  const TYPES = [["salary", "Salary"], ["other", "Other regular income"], ["savings", "No regular income, I live on savings"]];
+  const draw = () => {
+    box.className = "card setup-card";
+    box.innerHTML = `
+      <div class="row"><h2 style="margin:0">Set up your month <small class="muted">· about 30 seconds, every field optional</small></h2></div>
+      ${S.importAbandoned ? `<p class="notice small" style="margin:8px 0">Import not finished. <button type="button" class="link-btn" id="su-reimp">Try the import again</button> or set things up by hand below.</p>` : ""}
+      ${p.from ? `<p class="muted small" style="margin:6px 0 0">We've brought over your numbers from the calculator.</p>` : ""}
+      <label>How does money come in?</label>
+      <div class="seg su-type" role="group" aria-label="How money comes in">${TYPES.map(([k, l]) => `<button type="button" data-sutype="${k}" class="${w.type === k ? "on" : ""}" aria-pressed="${w.type === k}">${l}</button>`).join("")}</div>
+      <div class="su-grid">
+        ${w.type !== "savings" ? `<div><label for="su-amt">${w.type === "salary" ? "Monthly take-home pay" : "Regular income each month"}</label>
+          <input id="su-amt" inputmode="decimal" placeholder="e.g. 85,000" value="${esc(w.amt)}"></div>
+          ${w.type === "salary" ? `<div class="su-day"><label for="su-day">Arrives on day</label><input id="su-day" type="number" min="1" max="31" inputmode="numeric" placeholder="1" value="${esc(w.day)}"></div>` : "<div></div>"}` : ""}
+        <div><label for="su-bal">Main account balance today</label><input id="su-bal" inputmode="decimal" placeholder="e.g. 1,50,000" value="${esc(w.bal)}"></div>
+        <div><label for="su-sv">Savings you can dip into <span class="muted">(FDs, liquid funds; rough is fine)</span></label><input id="su-sv" inputmode="decimal" placeholder="${w.type === "savings" ? "Needed to show your runway" : "Optional"}" value="${esc(w.sv)}"></div>
+      </div>
+      <p class="muted small" style="margin:6px 0 0">Leave anything blank and Home will remind you. Type 0 if it really is zero. Encrypted on this device before it's saved.</p>
+      <p class="row su-actions"><button class="primary" id="su-go">Show my month →</button><button type="button" class="link-btn" id="su-skip">Skip for now</button>
+        <span class="spacer"></span><button type="button" class="link-btn" id="su-imp">Import from Excel / CSV</button><a class="link-btn" href="/app?demo=1" id="su-demo">Preview with a sample household</a></p>
+      <p class="error" id="err" role="alert"></p>`;
+    const grab = () => {
+      for (const [k, id] of [["amt", "su-amt"], ["day", "su-day"], ["bal", "su-bal"], ["sv", "su-sv"]]) { const el = box.querySelector("#" + id); if (el) w[k] = el.value; }
+    };
+    box.querySelectorAll("[data-sutype]").forEach((b) => (b.onclick = () => { grab(); w.type = b.dataset.sutype; draw(); }));
+    box.querySelectorAll("input").forEach((i) => {
+      i.addEventListener("input", () => funnel("setup-field-filled"), { once: true });
+      i.addEventListener("keydown", (e) => { if (e.key === "Enter") go(); });
+    });
+    const go = async () => {
+      grab();
+      const amt = w.type === "savings" ? null : numOrNull(w.amt), bal = numOrNull(w.bal), sv = numOrNull(w.sv);
+      const day = Math.round(+w.day) || null;
+      if (day && (day < 1 || day > 31)) return showError(new Error("Salary day should be between 1 and 31."));
+      const btn = box.querySelector("#su-go"); btn.disabled = true;
+      try {
+        const extra = [...incomeItems(amt, day, w.type), ...balanceItems(bal), ...savingsItems(sv)];
+        await saveSetup({ state: "partial", income_type: w.type, balance_known: bal != null, savings_known: sv != null }, extra);
+        if (day && w.type === "salary") { const s = settingsRec(); await store.save({ id: s.id, type: "settings", data: { ...s.data, cycle_day: day } }); }
+        track("onboard:" + w.type); funnel("setup-submitted");
+        [amt, bal, sv].forEach((v, i) => { if (v != null) track("onboard:gave-" + ["income", "balance", "savings"][i]); });
+        S.setupDraft = null; S.importAbandoned = false;
+        render(); window.scrollTo({ top: 0 });
+        if (!isPhone() && !store.ofType("transaction").length) { try { openChat({ accountId: viewAccount(), mode: "type", focus: true }); } catch (e) { /* ignore */ } }
+      } catch (e) { btn.disabled = false; showError(e); }
+    };
+    box.querySelector("#su-go").onclick = go;
+    box.querySelector("#su-skip").onclick = async () => { grab(); await saveSetup({ state: "partial", income_type: w.type }); track("onboard:skip"); funnel("setup-skipped"); render(); };
+    box.querySelector("#su-imp").onclick = () => { grab(); funnel("start-import"); goTab("import"); };
+    const reimp = box.querySelector("#su-reimp"); if (reimp) reimp.onclick = () => goTab("import");
+    box.querySelector("#su-demo").addEventListener("click", () => track("onboard:demo", 1, true));
   };
-  if (startImport) { track("onboard:from-template"); return finish("import").catch(showError); }
-  funnel("setup-seen");
-  html(`<div class="narrow card ob">
-    <h1>See what you can still spend this month</h1>
-    <p class="muted">One number to start. Leave it blank if you'd rather just look around.${w.from ? " We've brought over your numbers from the calculator." : ""}</p>
-    <label for="samt">Monthly take-home income${w.fm === "savings" ? " (skip if you live off savings)" : ""}</label>
-    <div class="row" style="gap:8px;align-items:center"><select id="cur" style="max-width:110px" aria-label="Currency">${currencyOptions(w.currency)}</select>
-      <input id="samt" type="number" min="0" inputmode="decimal" placeholder="e.g. 85000" value="${esc(w.samt)}" style="flex:1"></div>
-    <p class="ob-nav" style="margin-top:16px"><button type="button" class="link" id="imp">Have an Excel or CSV budget? Import it</button>
-      <button class="primary" id="next">Show my month →</button></p>
-    <p class="muted small">Salary day, savings, cards and themes can be set any time in Settings. Nothing you type leaves this device unencrypted.</p>
-    <p class="error" id="err" role="alert"></p></div>`);
-  const grab = () => { w.samt = $("#samt").value; w.currency = $("#cur").value; if (+w.samt && w.fm === "savings") w.fm = "both"; };
-  const go = async (then) => {
-    grab();
-    $("#next").disabled = true; $("#imp").disabled = true;
-    try { await finish(then); } catch (e) { $("#next").disabled = false; $("#imp").disabled = false; showError(e); }
+  draw();
+}
+
+function setupChecklist(box, info) {
+  const open = S.setupOpen;
+  const pct = Math.round((info.doneCount / info.total) * 100);
+  funnel("checklist-shown");
+  box.className = "card setup-list";
+  const row = (i) => {
+    if (i.done) return `<li class="su-item done"><span class="su-tick" aria-hidden="true">✓</span><span>${esc(i.label)}${!i.has ? ' <span class="muted small">· not for me</span>' : ""}</span></li>`;
+    const form = open === i.k ? miniForm(i.k, info) : "";
+    const notFor = i.k === "income" ? `<button type="button" class="link-btn" data-sunot="income">No regular income</button>` : i.k === "entry" ? "" : `<button type="button" class="link-btn" data-sunot="${i.k}">Not for me</button>`;
+    return `<li class="su-item${open === i.k ? " open" : ""}"><span class="su-tick" aria-hidden="true"></span>
+      <span class="su-txt"><strong>${esc(i.label)}</strong> <span class="muted small">${esc(i.why)}</span></span>
+      <span class="su-acts"><button type="button" data-sugo="${i.k}">${open === i.k ? "Close" : "Add"}</button>${notFor}</span>${form}</li>`;
   };
-  $("#next").onclick = () => go();
-  $("#imp").onclick = () => go("import");
-  $("#samt").addEventListener("keydown", (e) => { if (e.key === "Enter") go(); });
-  $("#samt").focus();
+  box.innerHTML = `
+    <div class="row"><h2 style="margin:0">Finish setting up <small class="muted">${info.doneCount} of ${info.total}</small></h2><span class="spacer"></span>
+      <button type="button" class="link-btn" id="su-hide" title="Shrink to a small button; it stays until setup is done">Hide</button></div>
+    <div class="su-prog" role="progressbar" aria-valuenow="${pct}" aria-valuemin="0" aria-valuemax="100"><span style="width:${pct}%"></span></div>
+    ${S.importAbandoned ? `<p class="notice small" style="margin:8px 0">Import not finished. <button type="button" class="link-btn" id="su-reimp">Try again</button> or add things by hand below.</p>` : ""}
+    <ul class="su-items">${(() => {
+      const openI = info.items.filter((i) => !i.done), doneI = info.items.filter((i) => i.done);
+      const all = S.setupAll || openI.length <= 4;
+      const shown = all ? [...openI, ...doneI] : openI.slice(0, 3);
+      return shown.map(row).join("") + (all ? "" : `<li class="su-more"><button type="button" class="link-btn" id="su-all">Show ${openI.length - 3 + doneI.length} more</button></li>`);
+    })()}</ul>`;
+  const allBtn = box.querySelector("#su-all"); if (allBtn) allBtn.onclick = () => { S.setupAll = true; render(); };
+  box.querySelector("#su-hide").onclick = async () => { track("setup:hide"); funnel("checklist-hidden"); S.setupOpen = null; await saveSetup({ hidden: true }); render(); };
+  const reimp = box.querySelector("#su-reimp"); if (reimp) reimp.onclick = () => goTab("import");
+  box.querySelectorAll("[data-sunot]").forEach((b) => (b.onclick = async () => {
+    const k = b.dataset.sunot; track("setup:notfor:" + k);
+    if (k === "income") await saveSetup({ income_type: "savings" });
+    else await saveSetup({ notfor: [...new Set([...(info.su.notfor || []), k])] });
+    funnel("checklist-" + k); S.setupOpen = null; render();
+  }));
+  box.querySelectorAll("[data-sugo]").forEach((b) => (b.onclick = () => {
+    const k = b.dataset.sugo; track("setup:open:" + k);
+    if (k === "cards") return goTab("accounts");
+    if (k === "commitments") { S.sub = { ...S.sub, plan: "plan" }; return goTab("plan"); }
+    if (k === "annual") { S.sub = { ...S.sub, plan: "annual" }; return goTab("plan"); }
+    if (k === "entry") return focusFirstEntry();
+    S.setupOpen = S.setupOpen === k ? null : k; render();
+    const f = document.querySelector("#setup .su-mini input"); if (f) f.focus();
+  }));
+  wireMiniForm(box, info);
+}
+function miniForm(k, info) {
+  const field = (id, label, ph, extra = "") => `<div><label for="${id}">${label}</label><input id="${id}" inputmode="decimal" placeholder="${ph}">${extra}</div>`;
+  const body = k === "income" ? field("sm-amt", info.type === "other" ? "Regular income each month" : "Monthly take-home pay", "e.g. 85,000") +
+      (info.type !== "other" ? `<div class="su-day"><label for="sm-day">Arrives on day</label><input id="sm-day" type="number" min="1" max="31" placeholder="1"></div>` : "")
+    : k === "balance" ? field("sm-amt", "Main account balance today", "e.g. 1,50,000")
+    : field("sm-amt", "Savings you can dip into (rough is fine)", "e.g. 3,00,000");
+  return `<form class="su-mini" data-sumini="${k}">${body}<div class="su-mini-go"><button class="primary" type="submit">Save</button></div><p class="error small" role="alert"></p></form>`;
+}
+function wireMiniForm(host, info) {
+  host.querySelectorAll("[data-sumini]").forEach((f) => (f.onsubmit = async (e) => {
+    e.preventDefault();
+    const k = f.dataset.sumini, amt = numOrNull(f.querySelector("#sm-amt").value);
+    const err = f.querySelector(".error");
+    if (amt == null) { err.textContent = "Enter an amount (0 is fine)."; return; }
+    const day = f.querySelector("#sm-day") ? Math.round(+f.querySelector("#sm-day").value) || null : null;
+    if (day && (day < 1 || day > 31)) { err.textContent = "Day should be between 1 and 31."; return; }
+    try {
+      if (k === "income") await saveSetup({}, incomeItems(amt, day, info.type));
+      if (k === "balance") await saveSetup({ balance_known: true }, balanceItems(amt));
+      if (k === "savings") await saveSetup({ savings_known: true }, savingsItems(amt));
+      track("setup:gave-" + k); funnel("checklist-" + k);
+      S.setupOpen = null; render();
+    } catch (x) { err.textContent = x.message || String(x); }
+  }));
+}
+function focusFirstEntry() {
+  funnel("first-entry-prompt");
+  try { openChat({ accountId: viewAccount(), mode: "type", focus: true }); } catch (e) { /* ignore */ }
+}
+/** Hero replacement when the number it would show depends on something nobody entered yet. */
+function missingHero(info) {
+  if (!info || info.su.state === "done") return null;
+  const isSav = info.type === "savings";
+  // Everything needed is in, but nothing has been entered this month yet: say what's coming instead of "₹0 free to spend".
+  if ((!isSav && !info.missing("income")) || (isSav && !info.missing("savings"))) {
+    const inc = store.ofType("income").reduce((x, r) => x + (+r.data.amount || 0), 0);
+    const sv = store.ofType("account").filter((a) => a.data.role === "savings").reduce((x, a) => x + (+a.data.balance || 0), 0);
+    return `<div class="card verdict hero-l hero-missing hero-waiting">
+      <span class="hero-badge neutral">Waiting for this month's entries</span>
+      <span class="big">${inr(isSav ? sv : inc)}</span>
+      <div class="muted">${isSav ? "in savings you can dip into" : "expected in this month"}</div>
+      <p class="hm-t" style="margin-top:8px">${isSav ? "Add what you spend and this shows how many months your savings last." : "Add what you've spent so far and this becomes what's free to spend."}</p>
+      <p style="margin:6px 0 0"><button type="button" class="primary" id="hw-add">Add an entry</button></p>
+    </div>`;
+  }
+  const k = isSav ? "savings" : "income";
+  if (info.su.state === "new") return `<div class="card verdict hero-l hero-missing">
+      <span class="hero-badge neutral">Needs one number</span><div class="hm-q">?</div>
+      <p class="hm-t">${isSav ? "Add your savings in the setup card above to see how many months they last." : "Add your take-home pay in the setup card above to see what's free to spend this month."}</p></div>`;
+  return `<div class="card verdict hero-l hero-missing">
+      <span class="hero-badge neutral">Needs one number</span>
+      <div class="hm-q">?</div>
+      <p class="hm-t">${isSav ? "Add your savings to see how many months they last." : `Add your ${info.type === "other" ? "monthly income" : "take-home pay"} to see what's free to spend this month.`}</p>
+      ${miniForm(k, info)}
+      <p class="muted small" style="margin:6px 0 0">${isSav ? "" : `<button type="button" class="link-btn" id="hm-nosal">I don't have a regular income</button>`}</p>
+    </div>`;
+}
+function wireMissingHero(info) {
+  const host = $("#summary .hero-missing");
+  if (!host) return;
+  const add = host.querySelector("#hw-add");
+  if (add) { add.onclick = () => focusFirstEntry(); return; }
+  funnel("hero-prompt-shown");
+  wireMiniForm(host, info);
+  const ns = host.querySelector("#hm-nosal");
+  if (ns) ns.onclick = async () => { track("setup:notfor:income"); await saveSetup({ income_type: "savings" }); render(); };
 }
 
 // ================= tabs =================
@@ -575,7 +801,7 @@ initChat({
     .map((t) => ({ label: t.description || t.category || "Entry", amount: (t.direction === "in" ? "+" : t.direction === "transfer" ? "⇄ " : "−") + inr(+t.amount || 0) })),
   renderIdlePins: (host) => {
     const pins = pinsList();
-    if (!pins.length) return;
+    if (!pins.length || !store.ofType("transaction").length) return; // nothing to answer from yet: Home's first-entry card covers it
     const box = document.createElement("div");
     box.className = "pins pins-idle";
     host.appendChild(box);
@@ -1011,10 +1237,18 @@ function applyMotion(m) {
 }
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 let switching = 0;
-async function goTab(k, scroll = true) {
+async function goTab(k, scroll = true, fromHistory = false) {
   if (k === "admin-tech") k = "admin-traffic";
   if (TAB_HOME[k]) { const [t, sub] = TAB_HOME[k]; S.sub = { ...S.sub, [t]: sub }; if (S.tab === t) { render(); return; } k = t; }
   if (k === S.tab) return;
+  // Left the importer without importing: Home's setup card says so and offers to try again.
+  if (S.tab === "import" && !S.importDone) { S.importAbandoned = true; track("import:abandoned"); funnel("import-abandoned"); }
+  // Tabs are browser history entries, so Back moves between screens instead of leaving the app.
+  try {
+    const u = new URL(location.href); u.searchParams.delete("start");
+    if (!fromHistory) history.pushState({ tab: k }, "", u.pathname + u.search);
+    else if (u.href !== location.href) history.replaceState({ tab: k }, "", u.pathname + u.search);
+  } catch (e) { /* ignore */ }
   const order = tabList().map(([t]) => t), dir = order.indexOf(k) >= order.indexOf(S.tab) ? "m-fwd" : "m-back";
   const n = ++switching, animate = motion() !== "none";
   S.tab = k; renderTabs();
@@ -1130,6 +1364,10 @@ function viewHome() {
   host.className = isPhone() ? "pins pins-home pins-chip-row" : "pins pins-home";
   host.setAttribute("aria-label", "Pinned answers");
   $("#summary").after(host);
+  mountSetup();
+  // Nothing entered yet: pinned answers would all say "no data". Show how to add the first entry instead.
+  const su = setupInfo();
+  if (su && su.su.state !== "done" && !store.ofType("transaction").length) { firstEntryCard(host); return; }
   mountPins(host, { max: 3, period: S.period, rows: 3 });
   if (!pinsList().length && !settingsRec().data.pins_intro_done) pinsIntro(host);
   if (isPhone()) {
@@ -1140,6 +1378,18 @@ function viewHome() {
     askBar.onclick = () => openChat({ accountId: viewAccount(), mode: "ask", focus: true });
     host.after(askBar);
   }
+}
+function firstEntryCard(host) {
+  host.className = "card first-entry";
+  host.removeAttribute("aria-label");
+  const EX = ["groceries 1240 today", "rent 25000 on 5th", "salary 85000 on 1st", "swiggy 450 yesterday"];
+  host.innerHTML = `<h2 style="margin:0 0 4px">Add your first expense</h2>
+    <p class="muted" style="margin:0 0 10px">Type it the way you'd say it. Your pinned answers (free to spend, did I save, where money goes) fill in from here.</p>
+    <div class="msg-chips">${EX.map((x) => `<button type="button" class="chat-chip" data-fe="${esc(x)}">${esc(x)}</button>`).join("")}</div>
+    <p style="margin:10px 0 0"><button type="button" class="primary" id="fe-go">Add an entry</button> <button type="button" class="link-btn" id="fe-grid">or type into the sheet</button></p>`;
+  host.querySelector("#fe-go").onclick = () => focusFirstEntry();
+  host.querySelector("#fe-grid").onclick = () => goTab("ledger");
+  host.querySelectorAll("[data-fe]").forEach((b) => (b.onclick = () => { track("setup:example"); focusFirstEntry(); prefillChat(b.dataset.fe); }));
 }
 // First visit: ask what to keep on Home, and pin those questions. Never blocks; ✕ dismisses for good.
 const STARTER_PINS = [["Where my money goes", "totals by category"], ["Spending trend", "spend trend"], ["What's left to pay", "what's left to pay"], ["Savings rate", "savings rate"], ["How long savings last", "runway"]];
@@ -1735,7 +1985,7 @@ function monthSummary() {
   const pending = s.commitments.filter((c) => !c.paid);
   const unbilledCards = st.pending || [];
   const uncatCount = d.transaction.filter((t) => t.period === S.period && t.direction === "out" && (!t.category || t.category === "Other") && !t.statement_adj).length;
-  const canClose = !st.closed && st.allBilled && S.period <= E.currentPeriod(d, today());
+  const canClose = !st.closed && st.allBilled && S.period <= E.currentPeriod(d, today()) && d.transaction.some((t) => t.period === S.period);
   const [py, pm] = S.period.split("-").map(Number);
   const daysInMonth = new Date(py, pm, 0).getDate();
   const curDay = today().slice(0, 7) === S.period ? +today().slice(8, 10) : S.period < today().slice(0, 7) ? daysInMonth : 1;
@@ -1749,17 +1999,21 @@ function monthSummary() {
   const isCur = S.period === today().slice(0, 7);
   const pj = isCur ? E.projection(d, S.period, curDay, daysInMonth) : null;
   const calm = drawing && pj && pj.early && pj.projected_end >= 0;
-  const badge = !drawing ? `<span class="hero-badge good">✓ Within income</span>`
+  // Salary set up but not received yet this month: drawing from savings is expected, not an alarm.
+  const expectedInc = store.ofType("income").reduce((x, r) => x + (+r.data.amount || 0), 0);
+  const salaryNotIn = isCur && drawing && s.regular_inflow === 0 && expectedInc > 0;
+  const badge = salaryNotIn ? `<span class="hero-badge neutral">Income not recorded yet this month</span>`
+    : !drawing ? `<span class="hero-badge good">✓ Within income</span>`
     : calm ? `<span class="hero-badge neutral">Early month${pj.fixed_share >= 0.6 ? ": fixed bills landed" : ""}</span>`
     : `<span class="hero-badge bad">⚠ Spends exceed income</span>`;
-  const pace = pj ? `<div class="hero-pace ${pj.projected_end >= 0 ? "good" : "bad"}">On pace to end the month ${pj.projected_end >= 0 ? `${inr(pj.projected_end)} ahead` : `${inr(-pj.projected_end)} short`}</div>` : "";
+  const pace = pj && !salaryNotIn ? `<div class="hero-pace ${pj.projected_end >= 0 ? "good" : "bad"}">On pace to end the month ${pj.projected_end >= 0 ? `${inr(pj.projected_end)} ahead` : `${inr(-pj.projected_end)} short`}</div>` : "";
   const rwLine = r.burn > 0 && r.savings > 0 ? `<span class="${r.months < 3 && !calm ? "bad" : ""}">≈${r.months} months of savings at the recent pace</span>`
     : r.burn != null && r.burn <= 0 ? `<span>Not drawing down over the last 3 months</span>` : "";
-  const notes = [curDay >= 7 && totIn > 0 && totOut > totIn ? `Spending is ${(totOut / totIn).toFixed(1)}× income` : "", curDay >= 7 ? `${inr(perDay)} a day so far` : "", rwLine].filter(Boolean);
+  const notes = [salaryNotIn ? `${inr(expectedInc)} expected; add it when it arrives` : "", curDay >= 7 && totIn > 0 && totOut > totIn ? `Spending is ${(totOut / totIn).toFixed(1)}× income` : "", curDay >= 7 ? `${inr(perDay)} a day so far` : "", rwLine].filter(Boolean);
   const heroLeft = `<div class="card verdict hero-l">
       ${badge}
       ${drawing
-        ? `<span class="big ${calm ? "" : "bad"}" data-count="${v.amount}">${inr(v.amount)}</span><div class="muted">drawn from savings so far this month${s.commitments_pending ? ` · ${inr(s.commitments_pending)} of commitments still due` : ""}</div>`
+        ? `<span class="big ${calm || salaryNotIn ? "" : "bad"}" data-count="${v.amount}">${inr(v.amount)}</span><div class="muted">drawn from savings so far this month${s.commitments_pending ? ` · ${inr(s.commitments_pending)} of commitments still due` : ""}</div>`
         : `<span class="big good" data-count="${Math.max(0, s.headroom)}">${inr(Math.max(0, s.headroom))}</span><div class="muted">free to spend this month${inv}${s.commitments_pending ? ` and ${inr(s.commitments_pending)} of commitments still due` : ""}</div>`}
       ${pace}
       <div class="hero-day"><div class="hero-prog"><span style="width:${progPct}%"></span></div><span>Day ${curDay} of ${daysInMonth}</span></div>
@@ -1793,10 +2047,20 @@ function monthSummary() {
   if (homeLayout() === "cockpit") {
     $("#cockside").innerHTML = cockpitSide(d, st, unbilledCards, pending, uncatCount, canClose, curDay, daysInMonth, progPct);
     $("#summary").innerHTML = cockpitSummary(s, r, drawing, totIn, totOut, scale);
-  } else $("#summary").innerHTML = `
-    <div class="hero-grid">${heroLeft}${todoCard}</div>
-    <details class="card how-card" id="how"${S.howOpen ? " open" : ""}><summary><span class="how-t">How your balance moved</span><span class="muted">Opening ${inr(s.opening)} → closing ${inr(s.closing)}</span></summary>${balanceFlow(s)}</details>
-    ${extraMetrics(s, r)}`;
+  } else {
+    // Numbers that depend on something nobody entered yet show a prompt, never ₹0 (see mountSetup).
+    const su = setupInfo(), noTx = !d.transaction.some((t) => t.period === S.period);
+    const hero = (noTx && missingHero(su)) || heroLeft;
+    const balMissing = su && su.su.state !== "done" && su.missing("balance");
+    $("#summary").innerHTML = `
+    <div class="hero-grid">${hero}${todoCard}</div>
+    <details class="card how-card" id="how"${S.howOpen ? " open" : ""}><summary><span class="how-t">How your balance moved</span><span class="muted">${balMissing
+      ? `Starting balance not set · <button type="button" class="link-btn" id="set-bal">Set balance</button>` : `Opening ${inr(s.opening)} → closing ${inr(s.closing)}`}</span></summary>${balanceFlow(s)}</details>
+    ${noTx && su && su.su.state !== "done" ? "" : extraMetrics(s, r)}`;
+    wireMissingHero(su);
+    const sb = $("#set-bal");
+    if (sb) sb.onclick = async (e) => { e.preventDefault(); S.setupOpen = "balance"; if (su.su.hidden) await saveSetup({ hidden: false }); render(); document.getElementById("setup")?.scrollIntoView({ block: "start", behavior: "smooth" }); };
+  }
   const how = $("#how");
   if (how) how.ontoggle = () => { S.howOpen = how.open; };
   if ($("#how-open")) $("#how-open").onclick = () => { how.open = true; how.scrollIntoView({ behavior: "smooth", block: "nearest" }); };
@@ -3268,9 +3532,12 @@ async function commitImport(items, mainUpdate) {
     if (mainUpdate) all.push({ id: mainUpdate.id, type: "account", data: mainUpdate.data });
     await store.save(all);
     IMP.result = null;
+    S.importDone = true; S.importAbandoned = false; funnel("import-done");
+    if (mainUpdate && setupInfo()) await saveSetup({ balance_known: true, state: setupInfo().su.state === "new" ? "partial" : setupInfo().su.state }).catch(() => {});
     const latest = items.filter((i) => i.data.period).map((i) => i.data.period).sort().pop();
     if (latest) S.period = latest;
     S.tab = "month"; renderTabs(); render();
+    try { const u = new URL(location.href); u.searchParams.delete("start"); history.pushState({ tab: "month" }, "", u.pathname + u.search); } catch (e) { /* ignore */ }
   } catch (e) { showError(e); btn.disabled = false; btn.textContent = "Import"; }
 }
 const clean = (s) => String(s ?? "").trim();

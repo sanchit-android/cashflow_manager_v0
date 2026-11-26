@@ -104,14 +104,16 @@ function business(box, d) {
       metric("Stuck at sign-up", `<span class="${k.stalled_signups ? "bad" : ""}">${num(k.stalled_signups)}</span>`, "no vault created"))}
     ${card("New and returning users", bars("b-users"), "Bars: people who used the app with their own data each day: new (signed up that day), returning, and not signed up yet (using it in their browser only). Line: sign-ups. Demo visits are not counted.")}
     ${card("Visitor funnel (people, not clicks)", (() => {
-      const FUN = [["open-local", "Opened the app without an account"], ["setup-seen", "Saw the quick start"], ["setup-done", "Finished quick start"],
-        ["start-import", "Went straight to import"], ["first-entry", "Added a first entry"], ["five-entries", "Added 5+ entries"],
+      const FUN = [["open-local", "Opened the app without an account"], ["setup-card-shown", "Saw the setup card on Home"], ["setup-field-filled", "Typed into a setup field"],
+        ["setup-submitted", "Clicked Show my month"], ["setup-skipped", "Skipped setup"], ["start-import", "Chose import"], ["import-abandoned", "Left the importer without importing"],
+        ["import-done", "Imported a file"], ["hero-prompt-shown", "Saw \"add income to see free to spend\""], ["checklist-income", "Added income later"],
+        ["checklist-hidden", "Hid the setup checklist"], ["first-entry", "Added a first entry"], ["five-entries", "Added 5+ entries"], ["setup-complete", "Finished every setup item"],
         ["nudge-shown", "Saw \"save your entries\" prompt"], ["save-click", "Clicked save / create account"], ["signed-in", "Signed in"],
         ["vault-seen", "Saw the passphrase step"], ["vault-created", "Created a vault"], ["local-imported", "Moved browser entries into the account"]];
       const v = (e) => (life["funnel:" + e] || { count: 0 }).count;
       const first = v("open-local");
       return table(["Step", "People", "Of visitors"], FUN.map(([e, l]) => [esc(l), num(v(e)), pct(v(e), first)]));
-    })(), "Each step counts once per browser, for visitors with or without an account. Steps were added on 26 Nov 2026, so earlier visits aren't included.")}
+    })(), "Each step counts once per browser, for visitors with or without an account. Steps were added on 26 Nov 2026 (setup steps renamed the same night), so earlier visits aren't included.")}
     <div class="adm-2">
       ${card("Activation funnel", table(["Step", "Users", "Of sign-ups", "Of previous step"],
         f.map((r, i) => [esc(r.label), num(r.value), pct(r.value, f[0].value), i ? pct(r.value, f[i - 1].value) : ""])),

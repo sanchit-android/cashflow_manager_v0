@@ -95,6 +95,14 @@ export async function runPinned(text, period) {
   return deps.command(cmd);
 }
 export const chatOpen = () => !!ui;
+/** Put example text in the chat box (first-entry chips on Home) so it can be edited before sending. */
+export function prefillChat(text) {
+  if (!ui || !ui.input) return;
+  ui.input.value = text;
+  ui.input.dispatchEvent(new Event("input", { bubbles: true }));
+  ui.input.focus();
+  try { ui.input.setSelectionRange(text.length, text.length); } catch (e) { /* ignore */ }
+}
 
 /** Open the chat, or focus it if it's already open. */
 // Desktop: the assistant is a column docked on the right of every screen inside the centered app-shell. Collapsing it leaves a slim rail.
