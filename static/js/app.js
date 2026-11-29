@@ -235,6 +235,13 @@ window.addEventListener("popstate", (e) => {
   const t = e.state && e.state.tab;
   if (t && settingsRec() && t !== S.tab) goTab(t, true, true);
 });
+// Each tab has its own address (/app#ledger) so it can be bookmarked, shared and survives a refresh.
+// Only canonical tab keys go in the hash — never periods, amounts or names.
+// A hand-edited hash or an in-page #link: go there if it's a tab this person can open.
+window.addEventListener("hashchange", () => {
+  const t = hashTab();
+  if (t && settingsRec() && t !== S.tab) goTab(t, true, true);
+});
 async function afterUnlock() {
   // Signed in with data still sitting in this browser from before sign-up: offer to move it into the account.
   if (!store.isDemo && !store.isLocal && !S.localChecked) {
@@ -246,10 +253,12 @@ async function afterUnlock() {
   if (s.data.theme) applyTheme(s.data.theme, s.data.custom_theme);
   if (s.data.motion) applyMotion(s.data.motion);
   setCurrency(s.data.currency);
+  const linked = hashTab(); // read before the first renderTabs rewrites the hash
   S.tab = "month";
   S.period = E.periodOf(today(), s.data);
-  try { history.replaceState({ tab: S.tab }, "", location.pathname + location.search); } catch (e) { /* ignore */ }
+  try { history.replaceState({ tab: S.tab }, "", tabUrl(S.tab)); } catch (e) { /* ignore */ }
   renderTabs(); render();
+  if (linked && linked !== "month") goTab(linked, true, true);
   updateLocalBar();
   // From the template page's "Import my sheet" button.
   if (!S.startDone && new URLSearchParams(location.search).get("start") === "import") { S.startDone = true; goTab("import"); }
@@ -619,6 +628,19 @@ const navTab = (k) => (TAB_HOME[k] ? TAB_HOME[k][0] : k);
 const ADMIN_TABS = ADMIN_VIEWS.map(([k, l]) => ["admin-" + k, l]);
 const isAdminTab = (k) => k.startsWith("admin-");
 const tabList = () => [...BASE_TABS, ...MENU_TABS, ...(store.isAdmin ? ADMIN_TABS : [])];
+// The tab named in the URL hash, if it's one this person can open (admin tabs only for admins); aliases map to their tab.
+const hashTab = () => {
+  let k = "";
+  try { k = decodeURIComponent(location.hash.slice(1)); } catch (e) { return null; }
+  if (k === "admin-tech") k = "admin-traffic";
+  k = navTab(k);
+  return tabList().some(([t]) => t === k) ? k : null;
+};
+// This page's address for tab k: drops the one-shot ?start=, keeps other params.
+const tabUrl = (k) => {
+  const u = new URL(location.href); u.searchParams.delete("start"); u.hash = k;
+  return u.pathname + u.search + u.hash;
+};
 const inMenu = (k) => isAdminTab(k) || MENU_TABS.some(([t]) => t === k);
 // Phones: a bottom tab bar with the four main screens and "More" for the rest.
 const PHONE_TABS = [["month", "Home", '<path d="M4 11l8-7 8 7v9H4z"/><path d="M10 20v-5h4v5"/>'], ["ledger", "Ledger", '<path d="M4 6h16M4 12h16M4 18h16"/>'],
@@ -1196,6 +1218,8 @@ function ensurePhoneMenuBtn() {
 }
 
 function renderTabs() {
+  // Some flows set S.tab directly (e.g. "open this month"); keep the hash in step without adding a history entry.
+  try { if (location.hash !== "#" + S.tab) history.replaceState({ ...(history.state || {}), tab: S.tab }, "", tabUrl(S.tab)); } catch (e) { /* ignore */ }
   renderBottomNav();
   ensurePhoneMenuBtn();
   tabsEl.hidden = false;
@@ -1245,9 +1269,9 @@ async function goTab(k, scroll = true, fromHistory = false) {
   if (S.tab === "import" && !S.importDone) { S.importAbandoned = true; track("import:abandoned"); funnel("import-abandoned"); }
   // Tabs are browser history entries, so Back moves between screens instead of leaving the app.
   try {
-    const u = new URL(location.href); u.searchParams.delete("start");
-    if (!fromHistory) history.pushState({ tab: k }, "", u.pathname + u.search);
-    else if (u.href !== location.href) history.replaceState({ tab: k }, "", u.pathname + u.search);
+    const url = tabUrl(navTab(k));
+    if (!fromHistory) history.pushState({ tab: k }, "", url);
+    else if (url !== location.pathname + location.search + location.hash) history.replaceState({ tab: k }, "", url);
   } catch (e) { /* ignore */ }
   const order = tabList().map(([t]) => t), dir = order.indexOf(k) >= order.indexOf(S.tab) ? "m-fwd" : "m-back";
   const n = ++switching, animate = motion() !== "none";
@@ -3537,7 +3561,7 @@ async function commitImport(items, mainUpdate) {
     const latest = items.filter((i) => i.data.period).map((i) => i.data.period).sort().pop();
     if (latest) S.period = latest;
     S.tab = "month"; renderTabs(); render();
-    try { const u = new URL(location.href); u.searchParams.delete("start"); history.pushState({ tab: "month" }, "", u.pathname + u.search); } catch (e) { /* ignore */ }
+    try { history.pushState({ tab: "month" }, "", tabUrl("month")); } catch (e) { /* ignore */ }
   } catch (e) { showError(e); btn.disabled = false; btn.textContent = "Import"; }
 }
 const clean = (s) => String(s ?? "").trim();
