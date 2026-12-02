@@ -98,7 +98,7 @@ Severity: **P0** broken or blocks a task · **P1** looks broken or is easy to mi
 |---|---|---|
 | ✅ | P1 | Wide tables (Category trends, Biggest levers, Actual vs plan, Savings rate) are up to 807px wide in a 336px box. They scroll sideways but nothing shows that they do. The last column is cut mid-word ("Per mont", "₹34,00"). |
 | ✅ | P1 | The page is about 17,000px tall on a phone: every card, all expanded. |
-| ⬜ | P2 | Chart axis labels are 11px. |
+| ✅ | P2 | Chart axis labels are 11px. |
 
 ### Plan
 
@@ -132,7 +132,7 @@ Severity: **P0** broken or blocks a task · **P1** looks broken or is easy to mi
 | Status | Sev | Finding |
 |---|---|---|
 | ✅ | — | No overflow, the layout is clean, and the menu works. |
-| ⬜ | P2 | Calculator "Embed code" box is 12px, so iOS zooms in on focus. Calculator dropdowns are shorter than the inputs next to them. Hero mock-up labels are 11px. |
+| ✅ | P2 | Calculator "Embed code" box is 12px, so iOS zooms in on focus. Calculator dropdowns are shorter than the inputs next to them. Hero mock-up labels are 11px. |
 
 ---
 

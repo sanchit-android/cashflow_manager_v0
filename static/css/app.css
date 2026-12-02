@@ -270,7 +270,7 @@ td.xl-number .xl-editor { text-align: right; }
 .chart svg { display: block; overflow: visible; }
 .chart .c-grid { stroke: var(--grid-line); stroke-width: 1; opacity: .6; }
 .chart .c-base { stroke: var(--muted); stroke-width: 1; }
-.chart .c-axis { fill: var(--muted); font: 11px var(--font); }
+.chart .c-axis { fill: var(--muted); font: 12px var(--font); }
 .chart .c-hit { fill: transparent; }
 .chart .c-hit.on { fill: var(--text); opacity: .05; }
 .chart .c-cross { stroke: var(--muted); stroke-dasharray: 3 3; }
@@ -539,12 +539,12 @@ svg.d .grid { stroke: var(--border); stroke-width: 1; }
 svg.d .good { fill: var(--good); } svg.d .bad { fill: var(--bad); } svg.d .mut { fill: var(--muted); }
 svg.d .gs { stroke: var(--good); fill: none; stroke-width: 2.5; } svg.d .bs { stroke: var(--bad); fill: none; stroke-width: 2.5; }
 svg.d text { fill: var(--text); font: 13px system-ui, sans-serif; }
-svg.d text.m { fill: var(--muted); font-size: 11px; }
+svg.d text.m { fill: var(--muted); font-size: 12px; }
 svg.d text.b { font-weight: 600; }
 svg.d text.big { font-size: 26px; font-weight: 700; }
 svg.d text.g { fill: var(--good); } svg.d text.r { fill: var(--bad); } svg.d text.a { fill: var(--accent); }
 svg.d text.inv { fill: var(--accent-text); font-weight: 600; }
-svg.d text.mono { font-family: ui-monospace, Consolas, monospace; font-size: 11px; }
+svg.d text.mono { font-family: ui-monospace, Consolas, monospace; font-size: 12px; }
 .gsec { display: grid; gap: 16px; align-items: center; }
 .gsec h2 { margin-top: 0; }
 .hero-split { display: grid; gap: 24px; align-items: center; }
@@ -1795,3 +1795,9 @@ body.chat-active #root[data-view="home"] #summary, body.chat-active .pins-home {
   .rv-showmore { width: 100%; margin-top: 12px; min-height: 48px; }
 }
 @media (max-width: 640px) { table.yt button.link { min-height: 40px; padding: 0 6px; } } /* checkpoint Open / Delete */
+
+/* Public calculators on phones: no iOS zoom on the embed box; dropdowns as tall as the inputs beside them */
+@media (max-width: 640px) {
+  .embed-code { font-size: 16px; }
+  .calc label input, .calc label select, .calc-rows input, .calc-rows select, .calc-cur select { height: 44px; min-height: 44px; }
+}

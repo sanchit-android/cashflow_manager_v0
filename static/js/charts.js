@@ -17,7 +17,7 @@ function ticks(min, max, count = 5) {
 }
 
 function frame(host, height) {
-  const width = Math.max(320, host.clientWidth || 640);
+  const width = Math.max(240, host.clientWidth || 640); // drawn at its real width, so text keeps its size on phones
   host.classList.add("chart");
   host.innerHTML = `<svg viewBox="0 0 ${width} ${height}" width="100%" height="${height}" role="img"></svg><div class="chart-tip" hidden></div>`;
   return { width, svg: host.querySelector("svg"), tip: host.querySelector(".chart-tip") };
@@ -52,8 +52,9 @@ export function stackedBars(host, { labels, stacks, line, title, height = 260, f
   const X = (i) => pad.l + bw * i + bw / 2;
   let g = `<title>${esc(title || "")}</title>`;
   for (const t of tk) g += `<line x1="${pad.l}" x2="${width - pad.r}" y1="${Y(t)}" y2="${Y(t)}" class="${t === 0 ? "c-base" : "c-grid"}"/><text x="${pad.l - 6}" y="${Y(t) + 4}" class="c-axis" text-anchor="end">${axis(t)}</text>`;
+  const lblEvery = Math.max(1, Math.ceil(30 / bw)); // narrow bars (12 months on a phone): label every other one
   labels.forEach((l, i) => {
-    g += `<text x="${X(i)}" y="${H - 8}" class="c-axis" text-anchor="middle">${esc(l)}</text>`;
+    if (i % lblEvery === 0) g += `<text x="${X(i)}" y="${H - 8}" class="c-axis" text-anchor="middle">${esc(l)}</text>`;
     let base = 0;
     const segs = stacks.map((s) => ({ s, v: Math.max(0, s.values[i] || 0) })).filter((x) => x.v > 0);
     segs.forEach(({ s, v }, k) => {
