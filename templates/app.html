@@ -7,17 +7,17 @@
   <a class="brand" href="/" aria-label="PlannedOut home"><img src="{% static 'img/logo-icon.png' %}" alt="" width="28" height="28">PlannedOut<span class="tld">.in</span></a>
   <nav class="tabs" id="tabs" hidden></nav>
   {% if demo %}
-  <span class="demo-head-cta"><a href="/login/"><button class="primary" type="button">Sign up free</button></a><a class="link" href="/">Exit demo</a></span>
+  <span class="demo-head-cta"><a href="/login/"><button class="primary" type="button">Sign up<span class="hide-phone"> free</span></button></a><a class="link" href="/">Exit<span class="hide-phone"> demo</span></a></span>
   {% elif local %}
-  <span class="demo-head-cta"><a href="/login/"><button class="primary" type="button">Save to a free account</button></a><a class="link" href="/">Exit</a></span>
+  <span class="demo-head-cta"><a href="/login/"><button class="primary" type="button"><span class="hide-phone">Save to a free account</span><span class="phone-only">Sign up</span></button></a><a class="link" href="/">Exit</a></span>
   {% else %}
   <form method="post" action="/logout/">{% csrf_token %}<button class="link" type="submit">Sign out</button></form>
   {% endif %}
 </header>
 {% if demo %}
 <div class="demo-bar" role="region" aria-label="Interactive demo">
-  <span><strong>Live demo</strong> — loaded with 9 months of sample household data. Edit cells, switch themes in Settings, or test projections. Changes stay in your browser tab.</span>
-  <span class="demo-bar-actions"><button type="button" class="link-btn" id="demo-reset">Reset sample data</button><a href="/login/"><button class="primary" type="button">Create your free account →</button></a></span>
+  <span class="demo-bar-text"><strong>Live demo</strong><span class="demo-bar-more"> — loaded with 9 months of sample household data. Edit cells, switch themes in Settings, or test projections. Changes stay in your browser tab.</span></span>
+  <span class="demo-bar-actions"><button type="button" class="link-btn" id="demo-reset">Reset<span class="demo-bar-more"> sample data</span></button><a href="/login/"><button class="primary" type="button">Create your free account →</button></a></span>
 </div>
 {% endif %}
 {% if local %}

@@ -8,6 +8,7 @@ import { parseEntry, answer, parseAmount, normalize, splitEntries, parseAddTo } 
 import { parseCommand, HELP } from "./commands.js";
 import { logMiss } from "./chatlog.js";
 import { isBankAlert, parseBankAlerts } from "./bankalert.js";
+import { openSheet } from "./sheet.js";
 
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const EXAMPLES = ["450 swiggy", "1200 petrol with atlas yesterday", "change swiggy to 500", "totals by category", "spend trend", "help"];
@@ -180,22 +181,22 @@ export function openChat({ accountId, focus = true, mode = "default" } = {}) {
   wrap.className = phone ? "ml-back chat-back" : "chat-side";
   wrap.innerHTML = `${!phone ? '<div class="chat-resize" title="Drag to resize · double-click to reset" aria-hidden="true"></div>' : ""}
   <section class="${phone ? "ml-sheet chat-panel" : "chat-dock"}" ${phone ? 'role="dialog" aria-modal="true"' : 'role="complementary"'} aria-label="Assistant">
-    ${phone ? '<div class="ml-grab" aria-hidden="true"></div>' : ""}
-    <header class="chat-head"><span class="chat-head-ico" aria-hidden="true">${BUBBLE}</span><strong>${phone ? (curMode === "ask" ? "Ask" : "Add") : "Assistant"}</strong>
-      ${phone && curMode !== "ask" ? `<div class="seg chat-mode-seg" role="group" aria-label="Entry mode"><button type="button" data-cmode="type" class="${curMode !== "keypad" ? "on" : ""}">Type</button><button type="button" data-cmode="keypad" class="${curMode === "keypad" ? "on" : ""}">Keypad</button></div>` : `<span class="chat-head-hint">${phone ? "Ask about your spending, trends or bills" : "runs on your device 🔒"}</span>`}
+    <header class="chat-head">${phone ? `<button type="button" class="chat-x chat-close sheet-x" aria-label="Close" title="Close">✕</button>` : `<span class="chat-head-ico" aria-hidden="true">${BUBBLE}</span>`}<strong>${phone ? (curMode === "ask" ? "Ask" : "Add") : "Assistant"}</strong>
+      ${phone && curMode !== "ask" ? `<div class="seg chat-mode-seg" role="group" aria-label="Entry mode"><button type="button" data-cmode="type" class="${curMode !== "keypad" ? "on" : ""}" aria-pressed="${curMode !== "keypad"}">Type</button><button type="button" data-cmode="keypad" class="${curMode === "keypad" ? "on" : ""}" aria-pressed="${curMode === "keypad"}">Keypad</button></div>` : `<span class="chat-head-hint">${phone ? "Ask about your spending, trends or bills" : "runs on your device 🔒"}</span>`}
       ${!phone ? `<button type="button" class="chat-x chat-hist" aria-label="Recent commands" title="Recent commands">⟲</button><button type="button" class="chat-x chat-hist chat-clear" aria-label="Clear chat" title="Clear chat">🗑</button>` : ""}
-      <button type="button" class="chat-x chat-close" aria-label="${phone ? "Close chat" : "Collapse the assistant"}" title="${phone ? "Close" : "Collapse"}">${phone ? "✕" : COLLAPSE}</button></header>
+      ${!phone ? `<button type="button" class="chat-x chat-close" aria-label="Collapse the assistant" title="Collapse">${COLLAPSE}</button>` : ""}</header>
     <div class="chat-hist-pop" hidden></div>
     <div class="chat-keypad" hidden></div>
     <div class="chat-thread" aria-live="polite"></div>
     <div class="chat-suggest" aria-label="Suggestions"></div>
     <form class="chat-bar" autocomplete="off">
-      <input class="chat-in" type="text" enterkeyhint="send" aria-label="Type an entry" placeholder="${phone ? (curMode === "ask" ? "Ask anything… e.g. food vs last month" : "e.g. 450 swiggy, 230 uber upi") : "Ask, log or go…  ⌘K /"}">
+      <input class="chat-in" type="text" enterkeyhint="send" aria-label="Type an entry" placeholder="${phone ? (curMode === "ask" ? "e.g. food vs last month" : "e.g. 450 swiggy") : "Ask, log or go…  ⌘K /"}">
       ${phone && curMode !== "ask" ? '<button type="button" class="chat-paste" title="Paste bank SMS / UPI alert">📋 SMS</button>' : ""}
       <button type="submit" class="chat-send" aria-label="Save">${SEND}</button>
     </form></section>`;
-  hostContainer().appendChild(wrap);
-  document.body.classList.add(phone ? "ml-open" : "chat-side-open");
+  let sheet = null; // phone: the shared full-screen sheet (sheet.js) owns scroll lock, inert, swipe, Back and Esc
+  if (phone) sheet = openSheet(wrap, { full: true, onClose: () => close(true) });
+  else { hostContainer().appendChild(wrap); document.body.classList.add("chat-side-open"); }
   const panel = wrap.querySelector("section"), thread = wrap.querySelector(".chat-thread"), input = wrap.querySelector(".chat-in"), sugEl = wrap.querySelector(".chat-suggest"), kpEl = wrap.querySelector(".chat-keypad"), histPop = wrap.querySelector(".chat-hist-pop");
   const prevFocus = document.activeElement;
 
@@ -222,17 +223,21 @@ export function openChat({ accountId, focus = true, mode = "default" } = {}) {
     });
   }
 
+  // Returns a Promise (phone): resolves once the sheet's history entry is gone, so navigating after it is safe.
   const close = (silent) => {
-    wrap.remove(); document.body.classList.remove("ml-open", "chat-docked", "chat-side-open", "chat-active"); ui = null; mini = false;
-    if (!phone && silent !== true) { setCollapsed(true); showRail(() => openChat({ accountId, focus: true })); }
-    if (window.visualViewport) window.visualViewport.removeEventListener("resize", fit);
-    window.removeEventListener("resize", place);
-    if (!phone && prevFocus && prevFocus.focus && document.contains(prevFocus)) prevFocus.focus({ preventScroll: true });
+    if (ui && ui.el !== wrap) return Promise.resolve();
+    if (ui) ui = null; else if (!phone) return Promise.resolve();
+    mini = false;
+    if (phone) return sheet.close();
+    wrap.remove(); document.body.classList.remove("chat-docked", "chat-side-open", "chat-active");
+    if (silent !== true) { setCollapsed(true); showRail(() => openChat({ accountId, focus: true })); }
+    if (prevFocus && prevFocus.focus && document.contains(prevFocus)) prevFocus.focus({ preventScroll: true });
+    return Promise.resolve();
   };
   const place = () => {};
   const setMode = (m) => {
     curMode = m;
-    wrap.querySelectorAll("[data-cmode]").forEach((b) => b.classList.toggle("on", b.dataset.cmode === m));
+    wrap.querySelectorAll("[data-cmode]").forEach((b) => { b.classList.toggle("on", b.dataset.cmode === m); b.setAttribute("aria-pressed", String(b.dataset.cmode === m)); });
     if (kpEl) kpEl.hidden = m !== "keypad";
     thread.hidden = m === "keypad";
     wrap.querySelector(".chat-bar").hidden = m === "keypad";
@@ -287,7 +292,7 @@ export function openChat({ accountId, focus = true, mode = "default" } = {}) {
           return;
         }
       } catch {}
-      input.placeholder = "Long-press here and tap Paste to paste your bank SMS…";
+      input.placeholder = "Long-press to paste the SMS";
       keepFocus();
     };
   }
@@ -306,20 +311,20 @@ export function openChat({ accountId, focus = true, mode = "default" } = {}) {
       return Math.round(parts.reduce((a, b) => a + b, 0) * 100) / 100;
     };
     const drawKp = () => {
-      kpEl.innerHTML = `<div class="kp-wrap">
-        <div class="seg kp-dir">${[["out", "Spent"], ["in", "Received"], ["transfer", "Transfer"]].map(([v, l]) => `<button type="button" data-kdir="${v}" class="${dir === v ? "on" : ""}">${l}</button>`).join("")}</div>
-        <div class="kp-display"><span class="kp-cur">₹</span><span class="kp-val">${esc(amtStr || "0")}</span>${amtStr.includes("+") ? `<small class="kp-eq">= ${evalAmt(amtStr)}</small>` : ""}</div>
-        <div class="kp-row"><input class="kp-merch" placeholder="${dir === "transfer" ? "Note (optional)" : "Merchant / description (e.g. Swiggy)"}" value="${esc(merch)}" list="kp-merch-list">
+      kpEl.innerHTML = `<div class="kp-wrap"><div class="kp-scroll">
+        <div class="kp-display" aria-live="polite"><span class="kp-cur">₹</span><span class="kp-val">${esc(amtStr || "0")}</span><small class="kp-eq">${amtStr.includes("+") ? `= ${evalAmt(amtStr)}` : ""}</small></div>
+        <div class="seg kp-dir" role="group" aria-label="Type">${[["out", "Spent"], ["in", "Received"], ["transfer", "Transfer"]].map(([v, l]) => `<button type="button" data-kdir="${v}" class="${dir === v ? "on" : ""}">${l}</button>`).join("")}</div>
+        <div class="kp-row"><input class="kp-merch" placeholder="${dir === "transfer" ? "Note (optional)" : "Merchant, e.g. Swiggy"}" aria-label="${dir === "transfer" ? "Note" : "Merchant or description"}" value="${esc(merch)}" list="kp-merch-list">
           <datalist id="kp-merch-list">${recentMerchs.map((m) => `<option value="${esc(m)}">`).join("")}</datalist>
           <input type="date" class="kp-date" value="${esc(dt)}"></div>
         ${dir !== "transfer" ? `<div class="kp-chips" aria-label="Category">${cats.slice(0, 8).map((k) => `<button type="button" class="chat-chip ${cat === k ? "on" : ""}" data-kcat="${esc(k)}">${esc(k)}</button>`).join("")}</div>` : ""}
         <div class="kp-chips" aria-label="Account">${accts.map((a) => `<button type="button" class="chat-chip ${acct === a.id ? "on" : ""}" data-kacct="${esc(a.id)}">${esc(a.name)}</button>`).join("")}</div>
         ${dir === "transfer" ? `<div class="kp-chips" aria-label="To account"><small class="muted">To:</small>${accts.filter((a) => a.id !== acct).map((a) => `<button type="button" class="chat-chip ${toAcct === a.id ? "on" : ""}" data-kto="${esc(a.id)}">${esc(a.name)}</button>`).join("")}</div>` : ""}
+        <div class="kp-log"></div></div>
         <div class="kp-pad">
-          ${["1", "2", "3", "4", "5", "6", "7", "8", "9", "+", "0", "⌫"].map((k) => `<button type="button" class="kp-key" data-kkey="${k}">${k}</button>`).join("")}
+          ${["1", "2", "3", "4", "5", "6", "7", "8", "9", "+", "0", "⌫"].map((k) => `<button type="button" class="kp-key" data-kkey="${k}"${k === "⌫" ? ' aria-label="Delete"' : ""}>${k}</button>`).join("")}
         </div>
-        <div class="kp-actions"><button type="button" class="primary kp-save" data-kmore="0">Save</button><button type="button" class="kp-save" data-kmore="1">Save + another</button></div>
-        <div class="kp-log"></div>
+        <div class="kp-actions"><button type="button" class="kp-save" data-kmore="1">Save + another</button><button type="button" class="primary kp-save" data-kmore="0">Save</button></div>
       </div>`;
       kpEl.querySelectorAll("[data-kdir]").forEach((b) => (b.onclick = () => { dir = b.dataset.kdir; drawKp(); }));
       kpEl.querySelector(".kp-merch").oninput = (e) => {
@@ -359,15 +364,6 @@ export function openChat({ accountId, focus = true, mode = "default" } = {}) {
   // Collapse hero strip on desktop while the assistant thread is actively focused
   input.addEventListener("focus", () => { if (!phone && msgs.length) document.body.classList.add("chat-active"); });
   document.addEventListener("mousedown", (e) => { if (!phone && !wrap.contains(e.target)) document.body.classList.remove("chat-active"); });
-  if (phone) {
-    wrap.addEventListener("click", (e) => { if (e.target === wrap) close(); });
-    let y0 = null; const grab = wrap.querySelector(".ml-grab");
-    grab.addEventListener("touchstart", (e) => { y0 = e.touches[0].clientY; }, { passive: true });
-    grab.addEventListener("touchend", (e) => { if (y0 != null && e.changedTouches[0].clientY - y0 > 60) close(); y0 = null; });
-  }
-  // Keep the text box above the on-screen keyboard.
-  const fit = () => { const vv = window.visualViewport; if (vv) panel.style.height = Math.round(vv.height - 8) + "px"; };
-  if (phone && window.visualViewport) { window.visualViewport.addEventListener("resize", fit); fit(); }
 
   // Live: the account open right now (the dock outlives account switches), else the one it was opened with.
   const ctx = () => { const c = deps.ctx(); return c.viewAccountId !== undefined ? { ...c, defaultAccountId: c.viewAccountId || c.defaultAccountId } : { ...c, ...(accountId ? { defaultAccountId: accountId } : {}) }; };
@@ -406,8 +402,8 @@ export function openChat({ accountId, focus = true, mode = "default" } = {}) {
         </div>`).join("");
     thread.querySelectorAll("[data-show]").forEach((b) => (b.onclick = () => {
       const ids = msgs[+b.dataset.show].txIds;
-      if (phone) close(); // the sheet covers the grid
-      deps.reveal(ids); if (!phone) keepFocus();
+      if (phone) close().then(() => deps.reveal(ids)); // the sheet covers the grid
+      else { deps.reveal(ids); keepFocus(); }
     }));
     thread.querySelectorAll("[data-chart]").forEach((el) => { try { msgs[+el.dataset.chart].chart(el); } catch (e) { el.textContent = "Couldn't draw this chart."; } });
     thread.querySelectorAll("[data-act]").forEach((b) => (b.onclick = async () => {
@@ -416,7 +412,7 @@ export function openChat({ accountId, focus = true, mode = "default" } = {}) {
       msgs.push({ who: "me", text: m.actions[j].label });
       try { reply_(await m.actions[j].run()); } catch (e) { msgs.push({ who: "bot", text: "Couldn't do that: " + (e.message || e), err: true }); render(); }
     }));
-    thread.querySelectorAll("[data-month]").forEach((b) => (b.onclick = () => { if (phone) close(); deps.openMonth(b.dataset.month); }));
+    thread.querySelectorAll("[data-month]").forEach((b) => (b.onclick = () => { if (phone) close().then(() => deps.openMonth(b.dataset.month)); else deps.openMonth(b.dataset.month); }));
     thread.querySelectorAll("[data-try]").forEach((b) => (b.onclick = () => { input.value = b.dataset.try; keepFocus(); }));
     thread.querySelectorAll("[data-pin]").forEach((b) => (b.onclick = async () => {
       const m = msgs[+b.dataset.pin];
@@ -588,7 +584,8 @@ export function openChat({ accountId, focus = true, mode = "default" } = {}) {
       const w = nav[1].toLowerCase().replace(/\s+view$/, "");
       const k = { home: "month", account: "accounts", cards: "accounts", projection: "savings", checkpoints: "savings" }[w] || w;
       msgs.push({ who: "bot", text: `Opened ${w.replace(/^\w/, (c) => c.toUpperCase())}.` });
-      render(); deps.go(k); if (phone) close();
+      render();
+      if (phone) close().then(() => deps.go(k)); else deps.go(k);
       return;
     }
     // A pasted bank SMS / UPI alert: rewrite each alert as a plain sentence the entry parser already understands.
@@ -638,9 +635,9 @@ export function openChat({ accountId, focus = true, mode = "default" } = {}) {
   });
   input.addEventListener("keydown", (e) => {
     if (e.key !== "Escape") return;
-    e.preventDefault(); e.stopPropagation();
     document.body.classList.remove("chat-active");
-    if (input.value) { input.value = ""; sugEl.innerHTML = ""; } else if (phone) close(); else input.blur();
+    if (input.value) { e.preventDefault(); e.stopPropagation(); input.value = ""; sugEl.innerHTML = ""; }
+    else if (!phone) { e.preventDefault(); e.stopPropagation(); input.blur(); } // phone: the sheet closes on Esc
   });
   render();
   if (focus) setTimeout(keepFocus, 30);

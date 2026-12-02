@@ -16,6 +16,8 @@ import * as F from "./formula.js";
 import { mountGamesCloud } from "./games.js";
 import { loadLocal, hasLocal, clearLocal } from "./local.js";
 import { initChat, openChat, prefillChat, CHAT_ICON, ensureDock, runPinned } from "./chat.js";
+import { openSheet, topSheet } from "./sheet.js";
+import { mountRecordList } from "./reclist.js";
 
 const root = document.getElementById("root");
 const tabsEl = document.getElementById("tabs");
@@ -96,6 +98,13 @@ function wireThemePicker(onPick, custom) {
     applyTheme(b.dataset.themePick, custom); onPick && onPick(b.dataset.themePick);
   }));
 }
+/** Demo banner: the full explanation on the first visit, then a single line ("Demo · Reset · Sign up") on phones. */
+function compactDemoBar() {
+  const bar = document.querySelector(".demo-bar:not(.local-bar)"); if (!bar) return;
+  const KEY = "po.demo.seen";
+  let seen = false; try { seen = !!localStorage.getItem(KEY); localStorage.setItem(KEY, "1"); } catch (e) { /* ignore */ }
+  if (seen) bar.classList.add("compact");
+}
 function showError(e) { const el = $("#err"); if (el) el.textContent = e.message || String(e); else alert(e.message || e); }
 
 // ================= start =================
@@ -107,6 +116,7 @@ async function start() {
     if (store.isDemo) {
       const resetBtn = document.getElementById("demo-reset");
       if (resetBtn) resetBtn.onclick = () => { store.resetDemo(); afterUnlock(); };
+      compactDemoBar();
       return afterUnlock();
     }
     if (store.isLocal) {
@@ -702,11 +712,9 @@ function moreSheet() {
     ${MENU_TABS.map(([k, l]) => `<button type="button" class="more-item" data-go="${k}">${l}</button>`).join("")}
     ${store.isAdmin ? `<p class="more-head">Admin</p>${ADMIN_TABS.map(([k, l]) => `<button type="button" class="more-item more-sub" data-go="${k}">${l}</button>`).join("")}` : ""}
     <button type="button" class="more-item" data-go="signout">${store.isDemo ? "Exit demo" : store.isLocal ? "Exit" : "Sign out"}</button></div>`;
-  document.body.appendChild(back); document.body.classList.add("ml-open");
-  const close = () => { back.remove(); document.body.classList.remove("ml-open"); };
-  back.addEventListener("click", (e) => { if (e.target === back) close(); });
-  back.querySelectorAll("[data-go]").forEach((b) => (b.onclick = () => {
-    close();
+  const { close } = openSheet(back);
+  back.querySelectorAll("[data-go]").forEach((b) => (b.onclick = async () => {
+    await close();
     if (b.dataset.go === "signout") { if (store.isDemo || store.isLocal) { location.href = "/"; return; } return document.querySelector("header form").requestSubmit(); }
     goTab(b.dataset.go);
   }));
@@ -1165,7 +1173,7 @@ function chartCommand(cmd, d) {
 function startChat() { if (!store.key || !settingsRec()) return; openChat({ accountId: viewAccount() }); }
 // "/" (when not typing somewhere) or Ctrl/⌘+K opens the chat, or focuses it if open.
 document.addEventListener("keydown", (e) => {
-  if (!store.key || !settingsRec() || document.querySelector(".ml-back:not(.chat-back)")) return;
+  if (!store.key || !settingsRec() || (topSheet() && !topSheet().back.classList.contains("chat-back"))) return;
   const k = (e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === "k";
   const t = e.target, typing = t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName) || t.closest?.("[role='grid'], .xl, .ml-list"));
   if (!k && !(e.key === "/" && !typing && !e.ctrlKey && !e.metaKey && !e.altKey)) return;
@@ -1336,7 +1344,30 @@ function render() {
   if (S.tab !== lastTracked) { lastTracked = S.tab; if (!isAdminTab(S.tab)) track("tab:" + S.tab); }
   try { (({ month: viewHome, ledger: viewLedger, review: viewReview, plan: viewPlanHub, year: viewYear, insights: viewInsights, accounts: viewAccounts, savings: viewSavings, import: viewImport, settings: viewSettings })[S.tab] || (() => viewAdmin(root, S.tab.slice(6))))(); }
   catch (e) { html(`<p class="error">${esc(e.message)}</p>`); console.error(e); }
+  if (isPhone()) phoneTables(root);
   ensureDock({ accountId: viewAccount() });
+}
+
+/** Phones: tables of records (one row per category, item…) become stacked rows — name and first figure, then the
+ *  other columns with their labels. Tables with a column per month keep scrolling sideways, with a fade at the edge. */
+function phoneTables(scope) {
+  scope.querySelectorAll(".yt-wrap").forEach((wrap) => {
+    const t = wrap.querySelector("table"); if (!t || wrap.dataset.pt) return;
+    wrap.dataset.pt = "1";
+    const heads = [...t.querySelectorAll("thead th")].map((th) => th.textContent.trim());
+    const monthCols = !t.classList.contains("ins-t") || /^(month|year|date|)$/i.test(heads[0] || "");
+    if (!monthCols) {
+      t.classList.add("yt-stack");
+      t.querySelectorAll("tbody tr, tfoot tr").forEach((tr) => [...tr.children].forEach((cell, i) => { if (i > 0 && heads[i]) cell.dataset.label = heads[i]; }));
+      return;
+    }
+    const edge = () => {
+      wrap.classList.toggle("yt-more-r", wrap.scrollLeft + wrap.clientWidth < wrap.scrollWidth - 4);
+      wrap.classList.toggle("yt-more-l", wrap.scrollLeft > 4);
+    };
+    wrap.addEventListener("scroll", edge, { passive: true });
+    requestAnimationFrame(edge);
+  });
 }
 
 // ================= pins (answers pinned from the assistant) =================
@@ -1644,12 +1675,10 @@ function showShortcutsModal() {
   const back = document.createElement("div");
   back.className = "ml-back";
   back.innerHTML = `<div class="ml-sheet" role="dialog" aria-modal="true" aria-label="Keyboard shortcuts"><div class="ml-grab" aria-hidden="true"></div>
-    <div class="row"><h3>Keyboard shortcuts</h3><span class="spacer"></span><button type="button" class="pin-x" id="sc-x">✕</button></div>
+    <div class="row"><h3>Keyboard shortcuts</h3><span class="spacer"></span><button type="button" class="pin-x sheet-x" id="sc-x" aria-label="Close">✕</button></div>
     ${SHORTCUTS}</div>`;
-  document.body.appendChild(back);
-  const close = () => back.remove();
-  back.addEventListener("click", (e) => { if (e.target === back) close(); });
-  back.querySelector("#sc-x").onclick = close;
+  const { close } = openSheet(back);
+  back.querySelector("#sc-x").onclick = () => close();
 }
 
 /** Totals for the selected account, shown above its grid. */
@@ -1814,18 +1843,16 @@ function openImportModal() {
   const back = document.createElement("div");
   back.className = "ml-back";
   back.innerHTML = `<div class="ml-sheet" style="max-width:640px" role="dialog" aria-modal="true" aria-label="Import file"><div class="ml-grab" aria-hidden="true"></div>
-    <div class="row"><h3>Import a file</h3><span class="spacer"></span><button type="button" class="pin-x" id="im-x">✕</button></div>
+    <div class="row"><h3>Import a file</h3><span class="spacer"></span><button type="button" class="pin-x sheet-x" id="im-x" aria-label="Close">✕</button></div>
     <p class="muted">Drop a .csv or .xlsx file, or pick one below.</p>
     <input type="file" id="im-file" accept=".csv,.xlsx,text/csv">
     <p style="margin-top:12px"><button type="button" class="link" id="im-full">Open full importer →</button></p></div>`;
-  document.body.appendChild(back);
-  const close = () => back.remove();
-  back.addEventListener("click", (e) => { if (e.target === back) close(); });
-  back.querySelector("#im-x").onclick = close;
-  back.querySelector("#im-full").onclick = () => { close(); goTab("import"); };
+  const { close } = openSheet(back);
+  back.querySelector("#im-x").onclick = () => close();
+  back.querySelector("#im-full").onclick = async () => { await close(); goTab("import"); };
   back.querySelector("#im-file").onchange = async (e) => {
     const f = e.target.files[0]; if (!f) return;
-    close(); goTab("import");
+    await close(); goTab("import");
     setTimeout(() => loadFile(f).catch(showError), 80);
   };
 }
@@ -1945,7 +1972,9 @@ function txSheet(id, accountId) {
   const accts = accountOptions((a) => !a.closed_from || S.period < a.closed_from);
   const back = document.createElement("div");
   back.className = "ml-back";
-  back.innerHTML = `<form class="ml-sheet tx-sheet" role="dialog" aria-modal="true" aria-label="${r ? "Edit" : "Add"} transaction"><div class="ml-grab" aria-hidden="true"></div>
+  back.innerHTML = `<form class="ml-sheet tx-sheet has-head" role="dialog" aria-modal="true" aria-labelledby="tx-title" novalidate><div class="ml-grab" aria-hidden="true"></div>
+    <header class="sheet-head"><button type="button" class="sheet-x" id="tx-cancel" aria-label="Close">✕</button><h2 id="tx-title">${r ? "Edit" : "Add"} transaction</h2><button type="submit" class="primary sheet-go">Save</button></header>
+    <div class="sheet-body">
     <div class="tx-sheet-top"><input name="description" placeholder="Description" value="${esc(t.description || "")}" aria-label="Description" autocomplete="off">
       <input name="amount" inputmode="decimal" placeholder="₹ 0" value="${esc((!hasRefs(t.amount_formula) && t.amount_formula) || t.amount || "")}" aria-label="Amount (you can type 120+340)"></div>
     <div class="seg tx-dir" role="group" aria-label="Type">${[["out", "Spent"], ["in", "Received"], ["transfer", "Transfer"]].map(([v, l]) => `<button type="button" data-dir="${v}" class="${t.direction === v ? "on" : ""}">${l}</button>`).join("")}</div>
@@ -1957,16 +1986,15 @@ function txSheet(id, accountId) {
     <label>Note<input name="note" placeholder="Optional note…" value="${esc(t.note || "")}" autocomplete="off"></label>
     ${r ? `<div class="row" style="gap:6px"><button type="button" class="link small" id="tx-recur">↻ Make recurring</button> · <button type="button" class="link small" id="tx-split">✂ Split row</button></div>` : ""}
     <p class="error" id="tx-err" role="alert"></p>
-    <div class="tx-sheet-btns">${r ? '<button type="button" id="tx-del" class="danger-link">Delete</button>' : ""}<span class="spacer"></span><button type="button" id="tx-cancel">Cancel</button><button type="submit" class="primary">Save</button></div></form>`;
-  document.body.appendChild(back); document.body.classList.add("ml-open");
-  const f = back.querySelector("form"), close = () => { back.remove(); document.body.classList.remove("ml-open"); };
+    ${r ? '<div class="tx-sheet-btns"><button type="button" id="tx-del" class="danger-link">Delete this row</button></div>' : ""}</div></form>`;
+  const { close } = openSheet(back, { full: true });
+  const f = back.querySelector("form");
   let dir = t.direction;
   f.querySelectorAll("[data-dir]").forEach((b) => (b.onclick = () => {
     dir = b.dataset.dir; f.querySelectorAll("[data-dir]").forEach((x) => x.classList.toggle("on", x === b));
     f.querySelector(".tx-to").hidden = dir !== "transfer";
   }));
-  back.addEventListener("click", (e) => { if (e.target === back) close(); });
-  f.querySelector("#tx-cancel").onclick = close;
+  f.querySelector("#tx-cancel").onclick = () => close();
   if (r) {
     f.querySelector("#tx-del").onclick = async () => { if (!confirm("Delete this row?")) return; await removeRec(id); close(); afterChatChange(); };
     f.querySelector("#tx-recur").onclick = async () => {
@@ -2333,7 +2361,7 @@ function customMetricSheet(m, s, r) {
   const back = document.createElement("div");
   back.className = "ml-back mx-sheet-back";
   back.innerHTML = `<form class="ml-sheet mx-sheet" role="dialog" aria-modal="true" aria-label="${isNew ? "Create" : "Edit"} custom number">
-    <div class="ml-grab" aria-hidden="true"></div><h3>${isNew ? "Create a custom number" : "Edit custom number"}</h3>
+    <div class="ml-grab" aria-hidden="true"></div><div class="row"><h3>${isNew ? "Create a custom number" : "Edit custom number"}</h3><span class="spacer"></span><button type="button" class="pin-x sheet-x ml-x" aria-label="Close">✕</button></div>
     <div class="ml-field"><label class="ml-lbl" for="cm-label">Name</label><input id="cm-label" value="${esc(m.label)}" placeholder="e.g. Savings rate" autocomplete="off"></div>
     <div class="ml-field"><label class="ml-lbl" for="cm-formula">Formula</label><textarea id="cm-formula" rows="2" spellcheck="false" placeholder="e.g. pct(regular_net, regular_income)">${esc(m.formula)}</textarea>
       <div class="mx-preview" id="cm-preview" aria-live="polite"></div></div>
@@ -2345,13 +2373,10 @@ function customMetricSheet(m, s, r) {
     </div>
     <p class="error ml-err" role="alert"></p>
     <div class="ml-actions"><span class="spacer"></span><button type="button" class="ml-cancel">Cancel</button><button type="submit" class="primary">${isNew ? "Create and show" : "Save"}</button></div></form>`;
-  document.body.appendChild(back);
-  document.body.classList.add("ml-open");
+  const { close } = openSheet(back);
   const form = back.querySelector("form"), $f = (sel) => form.querySelector(sel), fx = $f("#cm-formula"), err = $f(".ml-err");
-  const close = () => { back.remove(); document.body.classList.remove("ml-open"); };
-  back.addEventListener("click", (e) => { if (e.target === back) close(); });
-  form.addEventListener("keydown", (e) => { if (e.key === "Escape") close(); });
-  $f(".ml-cancel").onclick = close;
+  $f(".ml-cancel").onclick = () => close();
+  $f(".ml-x").onclick = () => close();
   const preview = () => {
     const out = $f("#cm-preview");
     if (!fx.value.trim()) { out.textContent = ""; return; }
@@ -2615,6 +2640,27 @@ function cardCategoryChart(d) {
   else $("#catchart").innerHTML = '<p class="muted">No card spending recorded this month.</p>';
 }
 
+// ================= phone: spreadsheets as lists =================
+// Phones get a list (tap a row to edit it full screen); "⊞ Sheet" switches to the grid, "☰ Back to list" returns.
+S.sheetViews = {};
+function mountEditable(host, cfg) {
+  if (!host) return null;
+  if (isPhone() && !S.sheetViews[cfg.id]) {
+    const keepY = () => { const y = scrollY; render(); requestAnimationFrame(() => scrollTo(0, y)); };
+    mountRecordList(host, { ...cfg, refresh: keepY, onSheet: () => { S.sheetViews[cfg.id] = true; track("list:sheet:" + cfg.id); mountEditable(host, cfg); } });
+    return null;
+  }
+  const g = mountGrid(host, cfg);
+  if (isPhone()) {
+    const b = document.createElement("button");
+    b.type = "button"; b.className = "ml-sheetbtn ml-back-list"; b.textContent = "☰ Back to list";
+    b.onclick = () => { S.sheetViews[cfg.id] = false; mountEditable(host, cfg); };
+    host.prepend(b);
+  }
+  return g;
+}
+const MON_SHORT = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
 // ================= Plan =================
 function viewPlan() {
   const reg = P.averageRegularExpense(db(), S.period, 6);
@@ -2629,11 +2675,13 @@ function viewPlan() {
     <div class="card"><h2>Regular income</h2><div id="g-in"></div></div>
     <div class="card"><h2>Coming up (next 3 months)</h2><div id="upcoming"></div></div>`);
   const common = { blankRows: 3, remove: removeRec, period: () => S.period, onChange: planSummary };
-  mountGrid($("#g-cm"), { ...common, id: "cm", label: "Monthly commitments", rows: rowsOf("commitment"), save: saveRec("commitment"),
+  mountEditable($("#g-cm"), { ...common, id: "cm", label: "Monthly commitments", itemName: "commitment", rows: rowsOf("commitment"), save: saveRec("commitment"),
+    listSub: (r) => [r.category, r.day ? `day ${r.day}` : ""].filter(Boolean).join(" · "),
     newRow: () => ({ category: "Household" }), meaningful: (x) => !!String(x.label || "").trim(),
     columns: [{ key: "label", label: "What", type: "text", width: 240 }, { key: "category", label: "Category", type: "select", width: 140, options: () => opts(E.CATEGORIES), icon: catIcon },
       { key: "day", label: "Day", type: "number", width: 60 }, { key: "amount", label: "Amount", type: "number", width: 120 }] });
-  mountGrid($("#g-in"), { ...common, id: "in", label: "Regular income", rows: rowsOf("income"), save: saveRec("income"),
+  mountEditable($("#g-in"), { ...common, id: "in", label: "Regular income", itemName: "income source", rows: rowsOf("income"), save: saveRec("income"),
+    listSub: (r) => [{ salary: "Salary", rent: "Rent", interest: "Interest", other: "Other" }[r.kind] || "", r.day ? `around day ${r.day}` : ""].filter(Boolean).join(" · "),
     newRow: () => ({ kind: "other" }), meaningful: (x) => !!String(x.label || "").trim(),
     columns: [{ key: "label", label: "Source", type: "text", width: 220 }, { key: "kind", label: "Kind", type: "select", width: 110, options: () => [["salary", "Salary"], ["rent", "Rent"], ["interest", "Interest"], ["other", "Other"]] },
       { key: "day", label: "Usual day", type: "number", width: 84 }, { key: "amount", label: "Amount", type: "number", width: 120 }] });
@@ -2646,7 +2694,9 @@ function viewAnnualPlan() {
     <div class="card"><h2>Annual items for ${year}</h2><p class="muted">School fees, insurance, taxes.</p><div id="g-an"></div><div id="annsum"></div></div>
     <div class="card"><h2>Coming up (next 3 months)</h2><div id="upcoming"></div></div>`);
   const common = { blankRows: 3, remove: removeRec, period: () => S.period, onChange: planSummary };
-  mountGrid($("#g-an"), { ...common, id: "an", label: "Annual items", rows: rowsOf("annual", (x) => +x.year === year), save: saveRec("annual"),
+  const annStatus = (r) => { const a = E.annualStatus(db(), year).find((x) => x.id === r.id); return a ? `Paid ${inr(a.paid)} · <span class="${a.unpaid ? "bad" : "good"}">${a.unpaid ? inr(a.unpaid) + " left" : "fully paid"}</span>` : ""; };
+  mountEditable($("#g-an"), { ...common, id: "an", label: "Annual items", itemName: "annual item", rows: rowsOf("annual", (x) => +x.year === year), save: saveRec("annual"),
+    listSub: (r) => [r.due_month ? `Due ${MON_SHORT[(+r.due_month - 1) % 12] || r.due_month}` : "", r.mode === "cash" ? "Bank / cash" : "Card"].filter(Boolean).join(" · "), listExtra: annStatus,
     newRow: () => ({ year, mode: "card" }), meaningful: (x) => !!String(x.label || "").trim(),
     columns: [{ key: "label", label: "What", type: "text", width: 220 }, { key: "due_month", label: "Due month", type: "number", width: 84 },
       { key: "mode", label: "Paid by", type: "select", width: 110, options: () => [["card", "Card"], ["cash", "Bank / cash"]] },
@@ -2663,7 +2713,7 @@ function planSummary() {
     ${annual.some((a) => a.unpaid) ? `<h3 style="margin-top:16px">Record a payment</h3><div class="row"><select id="ap" style="width:auto">${annual.filter((a) => a.unpaid).map((a) => `<option value="${a.id}">${esc(a.label)} (${inr(a.unpaid)} left)</option>`).join("")}</select>
       <input id="apamt" type="number" placeholder="Amount" style="width:140px"><select id="apacc" style="width:auto">${accountOptions().map(([v, l]) => `<option value="${v}">${esc(l)}</option>`).join("")}</select><button id="apgo">Add payment</button></div>` : ""}
     <p class="muted">Set aside each month for the rest of the year: <strong>${inr(annual.reduce((x, a) => x + a.unpaid, 0) / Math.max(1, 13 - (+S.period.slice(5))))}</strong></p>`;
-  if ($("#upcoming")) $("#upcoming").innerHTML = up.length ? up.map((u) => `<div class="row"><span class="muted" style="width:80px">${u.period}</span><span>${esc(u.label)}</span><span class="muted">${u.kind}</span><span class="spacer"></span><span class="num">${inr(u.amount)}</span></div>`).join("") : '<p class="muted">Nothing due.</p>';
+  if ($("#upcoming")) $("#upcoming").innerHTML = up.length ? up.map((u) => `<div class="up-row"><span class="muted up-date">${u.period}</span><span class="up-label">${esc(u.label)}</span><span class="muted up-kind">${u.kind}</span><span class="num up-amt">${inr(u.amount)}</span></div>`).join("") : '<p class="muted">Nothing due.</p>';
   if ($("#apgo")) $("#apgo").onclick = async () => {
     const a = store.rows.get($("#ap").value).data, amt = +$("#apamt").value;
     if (!amt) return alert("Enter an amount.");
@@ -2681,7 +2731,10 @@ function viewAccounts() {
     <div id="g-ac"></div></div>
     <div class="card"><h2>Account icons</h2><p class="muted">Each account gets an icon for its type, and a name badge when we recognise the bank. You can upload your own image instead, such as your card's logo. It's encrypted with the rest of your data.</p>
     <div id="logos" class="logo-list"></div></div>`);
-  mountGrid($("#g-ac"), { id: "ac", label: "Accounts", onChange: logoList, blankRows: 3, rows: rowsOf("account"), save: saveRec("account"), period: () => S.period,
+  const ROLE = { spending: "Spending", card: "Credit card", savings: "Savings", investment: "Investment", long_term: "Long-term", receivable: "Money lent" };
+  mountEditable($("#g-ac"), { id: "ac", label: "Accounts", itemName: "account", onChange: logoList, blankRows: 3, rows: rowsOf("account"), save: saveRec("account"), period: () => S.period,
+    listSub: (r) => [ROLE[r.role] || r.role, r.last4 ? `•••• ${r.last4}` : "", r.closed_from ? `closed from ${r.closed_from}` : ""].filter(Boolean).join(" · "),
+    listAmount: (r) => (r.balance !== null && r.balance !== undefined && r.balance !== "" ? { value: +r.balance, label: "current" } : r.opening_balance !== null && r.opening_balance !== undefined && r.opening_balance !== "" ? { value: +r.opening_balance, label: `opening${r.opening_period ? " " + r.opening_period : ""}` } : null),
     newRow: () => ({ role: "spending", kind: "bank", opening_period: S.period }), meaningful: (x) => !!String(x.name || "").trim(),
     async remove(id) {
       if (store.ofType("transaction").some((t) => t.data.account_id === id || t.data.to_account_id === id)) throw new Error("This account has transactions. Delete or move them first.");
@@ -2985,6 +3038,17 @@ function viewInsights() {
       renderYearTableInto(yHost, d, year);
     }
   });
+  // Phones: the first few cards, the rest one tap away (the full board is ~17,000px tall on a phone).
+  const SHOW = 4, shown = $$(".rv-card").filter((el) => !el.hidden);
+  if (isPhone() && !editing && !S.rvAll && shown.length > SHOW + 1) {
+    const extra = shown.slice(SHOW);
+    extra.forEach((el) => { el.hidden = true; });
+    const btn = document.createElement("button");
+    btn.type = "button"; btn.className = "ml-add rv-showmore";
+    btn.textContent = `Show ${extra.length} more card${extra.length > 1 ? "s" : ""}`;
+    btn.onclick = () => { S.rvAll = true; extra.forEach((el) => { el.hidden = false; }); btn.hidden = true; root.querySelectorAll(".yt-wrap").forEach((w) => w.dispatchEvent(new Event("scroll"))); };
+    $("#rv-board").after(btn);
+  }
 }
 
 function renderYearTableInto(host, d, year) {
