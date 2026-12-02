@@ -6,6 +6,15 @@ def js_dir(request):
     return {"JS_DIR": "js" if settings.DEBUG else "dist"}
 
 
+def app_url(request):
+    """Address of the app version admins enabled (/app or /appv2), for links and buttons."""
+    from .config_store import app_path
+    try:
+        return {"APP": app_path()}
+    except Exception:  # database not ready (first migrate)
+        return {"APP": "/app"}
+
+
 def site(request):
     """Absolute site address and this page's canonical URL (query strings dropped)."""
     from .seo import CALCULATORS, COMPANY, CONTACT_EMAIL, GUIDES, LAUNCH_POSTS, SOCIALS, X_HANDLE

@@ -25,7 +25,7 @@ const more = (inner, label = "More detail") => `<details class="adm-more"><summa
 const bars = (id) => `<div id="${id}"></div>`;
 const drawBars = (id, items, color) => { const el = host.querySelector("#" + id); if (el) { if (items.length) hbars(el, { items, color, fmt: num }); else el.innerHTML = '<p class="muted">Nothing yet.</p>'; } };
 
-export const ADMIN_VIEWS = [["business", "Business"], ["traffic", "Traffic & health"], ["indexing", "Indexing"], ["chat", "Chat stats"], ["admins", "Admins"]];
+export const ADMIN_VIEWS = [["business", "Business"], ["traffic", "Traffic & health"], ["indexing", "Indexing"], ["chat", "Chat stats"], ["admins", "Admins"], ["payments", "Payments & version"]];
 
 // Each admin view is its own tab ("admin-business", "admin-tech", ...).
 export async function viewAdmin(root, view) {
@@ -33,7 +33,7 @@ export async function viewAdmin(root, view) {
   host = root; A.view = view;
   const title = (ADMIN_VIEWS.find(([k]) => k === view) || [, "Admin"])[1];
   host.innerHTML = `<div class="row" style="margin-bottom:12px"><h1 style="margin:0">Admin · ${esc(title)}</h1><span class="spacer"></span>
-    ${!["admins", "indexing", "traffic"].includes(view) ? `<div class="seg" role="group" aria-label="Period">${[7, 30, 90].map((n) => `<button type="button" data-ad="${n}" class="${A.days === n ? "on" : ""}" aria-pressed="${A.days === n}">${n} days</button>`).join("")}</div>` : ""}
+    ${!["admins", "indexing", "traffic", "payments"].includes(view) ? `<div class="seg" role="group" aria-label="Period">${[7, 30, 90].map((n) => `<button type="button" data-ad="${n}" class="${A.days === n ? "on" : ""}" aria-pressed="${A.days === n}">${n} days</button>`).join("")}</div>` : ""}
     <button type="button" id="adm-refresh">Refresh</button></div>
     <div id="adm"><p class="muted">Loading…</p></div>`;
   host.querySelectorAll("[data-ad]").forEach((b) => (b.onclick = () => { A.days = +b.dataset.ad; viewAdmin(root, view); }));
@@ -41,6 +41,7 @@ export async function viewAdmin(root, view) {
   const box = host.querySelector("#adm");
   try {
     if (view === "admins") return admins(box);
+    if (view === "payments") return payments(box);
     if (view === "indexing") return indexing(box);
     if (view === "traffic") return traffic(box);
     const d = await api(`/api/admin/${view}?days=${A.days}${view === "chat" && A.chatInternal ? "&internal=1" : ""}`);
@@ -587,4 +588,49 @@ async function internalUsers(box) {
     catch (e) { draw(current, e.message); }
   };
   draw(current);
+}
+
+
+// ================= payments & app version =================
+// Which app users get (/app or /appv2), the payment keys (stored encrypted on the server, never in code),
+// Sheets Pro grants and the latest orders.
+async function payments(box) {
+  let d = await api("/api/admin/payments");
+  const draw = (msg = "", err = "") => {
+    const field = (f) => `<label for="pf-${f.key}">${esc(f.label)}${f.secret ? ` <small class="muted">${f.set ? "· saved (leave as is to keep)" : "· not set"}</small>` : ""}</label>
+      ${f.key.endsWith("_mode") ? `<select id="pf-${f.key}" data-pf="${f.key}"><option value="test"${f.value !== "live" ? " selected" : ""}>test</option><option value="live"${f.value === "live" ? " selected" : ""}>live</option></select>`
+        : `<input id="pf-${f.key}" data-pf="${f.key}" ${f.secret ? 'type="password" autocomplete="new-password"' : 'type="text" autocomplete="off"'} value="${esc(f.value)}" spellcheck="false">`}`;
+    const group = (keys) => d.fields.filter((f) => keys.includes(f.key)).map(field).join("");
+    box.innerHTML = card("App version for users", `
+      <div class="seg" role="group" aria-label="App version">${[["v1", "v1 · /app (current)"], ["v2", "v2 · /appv2 (calm)"]].map(([k, l]) => `<button type="button" data-ver="${k}" class="${d.ui_version === k ? "on" : ""}" aria-pressed="${d.ui_version === k}">${l}</button>`).join("")}</div>
+      <p class="muted small">Users only get the version picked here; the other address shows "not found" to them. Admins can open both: <a href="/app">/app</a> · <a href="/appv2">/appv2</a>. Public links (Start free, Live demo, Open Dashboard) follow this switch. The data is the same in both.</p>`)
+      + card("Sheets Pro prices", group(["pay_inr_price", "pay_usd_price"]))
+      + card("Cashfree (India, ₹)", `${group(["cashfree_mode", "cashfree_app_id", "cashfree_secret"])}
+        <p class="muted small">Webhook URL to add in Cashfree → Developers → Webhooks (Payment success, failed, refund): <code>${esc(d.webhooks.cashfree)}</code>. Status: ${d.rails.inr ? "ready ✓" : "not set up"}.</p>`)
+      + card("Dodo Payments (international)", `${group(["dodo_mode", "dodo_api_key", "dodo_webhook_secret", "dodo_product_id"])}
+        <p class="muted small">Create a one-time product in Dodo for Sheets Pro and paste its id. Webhook URL (payment.succeeded, payment.failed, refund.succeeded): <code>${esc(d.webhooks.dodo)}</code>. Status: ${d.rails.intl ? "ready ✓" : "not set up"}.</p>`)
+      + `<p class="row"><button type="button" class="primary" id="pf-save">Save payment settings</button><span class="muted small" role="status">${esc(msg)}</span></p><p class="error" role="alert">${esc(err)}</p>`
+      + card("Sheets Pro users", `${table(["Email", "How", "When", "Active"], d.pro.map((e) => [esc(e.email), esc(e.source + (e.ref ? " · " + e.ref : "")), when(e.at), e.active ? "yes" : "no"]), "Nobody yet.")}
+        <label for="pf-grant">Grant or revoke Sheets Pro by email</label>
+        <div class="row"><input id="pf-grant" type="email" placeholder="name@example.com" style="max-width:320px"><button type="button" id="pf-grant-go" class="primary">Grant</button><button type="button" id="pf-revoke-go">Revoke</button></div>`)
+      + card("Latest orders", table(["Order", "Email", "Provider", "Amount", "Status", "When"], d.orders.map((o) => [esc(o.order_id), esc(o.email), esc(o.provider + " · " + o.mode),
+        o.amount ? (o.currency === "INR" ? "₹" : "$") + (o.amount / 100).toLocaleString("en-IN") : "—", esc(o.status), when(o.at)]), "No orders yet."));
+    box.querySelectorAll("[data-ver]").forEach((b) => (b.onclick = async () => {
+      if (b.dataset.ver === d.ui_version) return;
+      if (!confirm(`Switch every user to ${b.dataset.ver === "v2" ? "v2 (/appv2)" : "v1 (/app)"}? The other address will show "not found" to them.`)) return;
+      try { d = await api("/api/admin/payments", { method: "POST", body: { ui_version: b.dataset.ver } }); draw("Users now get " + d.ui_version + "."); } catch (e) { draw("", e.message); }
+    }));
+    box.querySelector("#pf-save").onclick = async () => {
+      const body = {};
+      box.querySelectorAll("[data-pf]").forEach((el) => (body[el.dataset.pf] = el.value));
+      try { d = await api("/api/admin/payments", { method: "POST", body }); draw("Saved."); } catch (e) { draw("", e.message); }
+    };
+    const grant = async (action) => {
+      const email = box.querySelector("#pf-grant").value;
+      try { d = await api("/api/admin/entitlement", { method: "POST", body: { email, action, sku: "sheets_pro" } }); draw(action === "revoke" ? "Revoked." : "Granted."); } catch (e) { draw("", e.message); }
+    };
+    box.querySelector("#pf-grant-go").onclick = () => grant("grant");
+    box.querySelector("#pf-revoke-go").onclick = () => grant("revoke");
+  };
+  draw();
 }

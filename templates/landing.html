@@ -9,7 +9,7 @@
     <h1>Know whether this month adds to your savings or eats into them.</h1>
     <p class="lead">PlannedOut is a free, private cash-flow planner. Type “450 swiggy, 230 uber” or enter money like you would in Excel, get analytics and future projections automatically, and keep your data encrypted so only you can read it.</p>
     <p class="muted">Earning a salary? See how much more you can safely spend. Living off savings? See exactly how long they last.</p>
-    <p class="hero-actions">{% if user.is_authenticated %}<a href="/app"><button class="primary">Open Dashboard</button></a>{% else %}<a href="/app?local=1"><button class="primary">Start free, no sign-up</button></a> <a href="/app?demo=1"><button type="button">Try live demo</button></a>{% endif %} <span class="muted small">No bank login · No SMS access · No ads</span></p>
+    <p class="hero-actions">{% if user.is_authenticated %}<a href="{{ APP }}"><button class="primary">Open Dashboard</button></a>{% else %}<a href="{{ APP }}?local=1"><button class="primary">Start free, no sign-up</button></a> <a href="{{ APP }}?demo=1"><button type="button">Try live demo</button></a>{% endif %} <span class="muted small">No bank login · No SMS access · No ads</span></p>
   </div>{% include "illus/hero.html" %}</section>
 
   <section aria-labelledby="inside">
@@ -46,7 +46,7 @@
       <p>Type <code>450 swiggy hdfc yesterday, 230 uber</code> and both rows are saved, categorised and flashed in your sheet, with one-tap Undo. Paste a bank SMS or UPI alert and it becomes a row, matched to your account by its last 4 digits.</p>
       <p>Ask <code>food this month vs october</code>, <code>top merchants</code>, <code>runway</code> or <code>what's left to pay</code> and get an answer with a chart and a <em>Show rows</em> button. Pin any answer to Home and it updates every month.</p>
       <p>The assistant runs on your device. Nothing you type is sent to ChatGPT or any other AI service.</p>
-      <p class="hero-actions"><a href="/app?demo=1"><button type="button" class="primary">Try it in the live demo</button></a> <a href="/features/#assistant">Everything it understands →</a></p>
+      <p class="hero-actions"><a href="{{ APP }}?demo=1"><button type="button" class="primary">Try it in the live demo</button></a> <a href="/features/#assistant">Everything it understands →</a></p>
     </div>
     {% include "illus/chat.html" %}
   </section>
@@ -126,7 +126,7 @@
     <div>
     <h2 id="play">Bored of budgeting? Smash it.</h2>
     <p>A little cloud in Settings opens a game of Pong played with your own month. Every figure, row and card becomes a brick, and bigger amounts score more. Press Reset and it's all back, untouched and still encrypted.</p>
-    <p class="hero-actions"><a href="/app?demo=1"><button type="button" class="primary">Play it in the live demo</button></a> <a href="/budget-games/">How the games work →</a></p>
+    <p class="hero-actions"><a href="{{ APP }}?demo=1"><button type="button" class="primary">Play it in the live demo</button></a> <a href="/budget-games/">How the games work →</a></p>
     </div>
     {% include "illus/pong.html" %}
   </section>
@@ -138,7 +138,7 @@
 
   <section class="hero cta">
     <h2>Start planning your money privately, for free.</h2>
-    <p class="hero-actions">{% if user.is_authenticated %}<a href="/app"><button class="primary">Open Dashboard</button></a>{% else %}<a href="/app?local=1"><button class="primary">Start free, no sign-up</button></a> <a href="/app?demo=1"><button type="button">Try live demo (no sign-in)</button></a>{% endif %}</p>
+    <p class="hero-actions">{% if user.is_authenticated %}<a href="{{ APP }}"><button class="primary">Open Dashboard</button></a>{% else %}<a href="{{ APP }}?local=1"><button class="primary">Start free, no sign-up</button></a> <a href="{{ APP }}?demo=1"><button type="button">Try live demo (no sign-in)</button></a>{% endif %}</p>
   </section>
 </main>
 {% include "_footer.html" %}

@@ -190,3 +190,43 @@ class ChatMiss(models.Model):
     device = models.CharField(max_length=8, default="desktop")
     local = models.BooleanField(default=False)  # sent from the app before signing up
     internal = models.BooleanField(default=False)  # sent by an internal tester (see monitor.internal_user_ids); the user isn't stored
+
+
+class SiteConfig(models.Model):
+    """Small admin-editable settings (which app version users get, payment settings).
+
+    Secret values (API keys, webhook secrets) are stored encrypted; see config_store.py.
+    """
+    key = models.CharField(max_length=64, primary_key=True)
+    value = models.TextField(blank=True, default="")
+    secret = models.BooleanField(default=False)
+    updated_by = models.EmailField(blank=True, default="")
+    updated_at = models.DateTimeField(auto_now=True)
+
+
+class PaymentOrder(models.Model):
+    """One checkout attempt. The amount is fixed by the server; the provider confirms payment by webhook."""
+    order_id = models.CharField(max_length=64, primary_key=True)  # ours; also sent to the provider
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="payment_orders")
+    provider = models.CharField(max_length=16)  # cashfree | dodo
+    sku = models.CharField(max_length=40)
+    amount_minor = models.PositiveIntegerField(default=0)  # paise or cents
+    currency = models.CharField(max_length=3, default="INR")
+    status = models.CharField(max_length=16, default="created")  # created | paid | failed | refunded
+    provider_ref = models.CharField(max_length=100, blank=True, default="")  # provider's session / payment id
+    session = models.CharField(max_length=300, blank=True, default="")  # Cashfree payment_session_id for the checkout page
+    mode = models.CharField(max_length=8, default="test")  # test | live
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+
+class PaymentEvent(models.Model):
+    """Webhook log. A unique (provider, event_id) makes retried webhooks no-ops."""
+    provider = models.CharField(max_length=16)
+    event_id = models.CharField(max_length=120)
+    kind = models.CharField(max_length=60, blank=True, default="")
+    order_id = models.CharField(max_length=64, blank=True, default="")
+    received_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["provider", "event_id"], name="uniq_payment_event")]

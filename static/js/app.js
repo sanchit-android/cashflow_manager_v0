@@ -20,6 +20,8 @@ import { openSheet, topSheet } from "./sheet.js";
 import { mountRecordList } from "./reclist.js";
 
 const root = document.getElementById("root");
+// /appv2 renders the same app with the calm v2 look (templates/appv2.html sets data-ui="v2"). Data and logic are shared.
+const V2 = document.documentElement.dataset.ui === "v2";
 const tabsEl = document.getElementById("tabs");
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const inr = money;
@@ -70,6 +72,7 @@ function themeStyle(custom) {
   return vars;
 }
 function applyTheme(t, custom) {
+  if (V2) { document.documentElement.dataset.theme = "calm"; return; } // v2 has one look; the v1 theme choice stays saved for /app
   t = themeKey(t);
   if (custom && custom.base) custom = { ...custom, base: themeKey(custom.base) };
   const de = document.documentElement;
@@ -630,8 +633,10 @@ function wireMissingHero(info) {
 
 // ================= tabs =================
 // Four job-based destinations. Everything else lives in the menu or inside a destination.
-const BASE_TABS = [["month", "Home"], ["ledger", "Ledger"], ["review", "Review"], ["plan", "Plan"]];
+const BASE_TABS = [["month", "Home"], ["ledger", V2 ? "Notebook" : "Ledger"], ["review", "Review"], ["plan", "Plan"], ["sheets", "Sheets"]];
 const MENU_TABS = [["accounts", "Accounts & cards"], ["import", "Import a file"], ["settings", "Settings"]];
+// Phones: the bottom bar has no room for Sheets, so it sits first in the ☰ / More menu there.
+const phoneMenuTabs = () => (isPhone() ? [["sheets", "Sheets"], ...MENU_TABS] : MENU_TABS);
 // Old screens that now live inside a destination: [destination, sub-view].
 const TAB_HOME = { year: ["review", "year"], insights: ["review", "insights"], savings: ["plan", "savings"] };
 const navTab = (k) => (TAB_HOME[k] ? TAB_HOME[k][0] : k);
@@ -653,7 +658,7 @@ const tabUrl = (k) => {
 };
 const inMenu = (k) => isAdminTab(k) || MENU_TABS.some(([t]) => t === k);
 // Phones: a bottom tab bar with the four main screens and "More" for the rest.
-const PHONE_TABS = [["month", "Home", '<path d="M4 11l8-7 8 7v9H4z"/><path d="M10 20v-5h4v5"/>'], ["ledger", "Ledger", '<path d="M4 6h16M4 12h16M4 18h16"/>'],
+const PHONE_TABS = [["month", "Home", '<path d="M4 11l8-7 8 7v9H4z"/><path d="M10 20v-5h4v5"/>'], ["ledger", V2 ? "Notebook" : "Ledger", '<path d="M4 6h16M4 12h16M4 18h16"/>'],
   ["add", "Add", '<path d="M4 5h16v11H9l-5 4V5Z"/><path d="M8 9.5h8M8 12.5h5"/>'],
   ["review", "Review", '<path d="M5 20V10m5 10V4m5 16v-7m5 7V8"/>'],
   ["plan", "Plan", '<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/>']];
@@ -709,7 +714,7 @@ function moreSheet() {
   const back = document.createElement("div");
   back.className = "ml-back";
   back.innerHTML = `<div class="ml-sheet" role="dialog" aria-modal="true" aria-label="More"><div class="ml-grab" aria-hidden="true"></div>
-    ${MENU_TABS.map(([k, l]) => `<button type="button" class="more-item" data-go="${k}">${l}</button>`).join("")}
+    ${phoneMenuTabs().map(([k, l]) => `<button type="button" class="more-item" data-go="${k}">${l}</button>`).join("")}
     ${store.isAdmin ? `<p class="more-head">Admin</p>${ADMIN_TABS.map(([k, l]) => `<button type="button" class="more-item more-sub" data-go="${k}">${l}</button>`).join("")}` : ""}
     <button type="button" class="more-item" data-go="signout">${store.isDemo ? "Exit demo" : store.isLocal ? "Exit" : "Sign out"}</button></div>`;
   const { close } = openSheet(back);
@@ -1342,10 +1347,22 @@ function rollCounts(scope) {
 let lastTracked = null;
 function render() {
   if (S.tab !== lastTracked) { lastTracked = S.tab; if (!isAdminTab(S.tab)) track("tab:" + S.tab); }
-  try { (({ month: viewHome, ledger: viewLedger, review: viewReview, plan: viewPlanHub, year: viewYear, insights: viewInsights, accounts: viewAccounts, savings: viewSavings, import: viewImport, settings: viewSettings })[S.tab] || (() => viewAdmin(root, S.tab.slice(6))))(); }
+  if (S.tab !== "sheets" && SHEETS) SHEETS.unmountSheets();
+  try { (({ sheets: viewSheets, month: viewHome, ledger: viewLedger, review: viewReview, plan: viewPlanHub, year: viewYear, insights: viewInsights, accounts: viewAccounts, savings: viewSavings, import: viewImport, settings: viewSettings })[S.tab] || (() => viewAdmin(root, S.tab.slice(6))))(); }
   catch (e) { html(`<p class="error">${esc(e.message)}</p>`); console.error(e); }
   if (isPhone()) phoneTables(root);
   ensureDock({ accountId: viewAccount() });
+}
+
+// ================= Sheets (loaded on demand; see static/js/sheets/) =================
+let SHEETS = null;
+async function viewSheets() {
+  root.dataset.view = "sheets";
+  if (!SHEETS) html(`<div class="skel" aria-busy="true"><span class="sr-only">Loading Sheets…</span><i class="s-hero"></i><i class="s-row"></i><i class="s-row"></i></div>`);
+  try { SHEETS = SHEETS || await import("./sheets/index.js"); }
+  catch (e) { html(`<p class="error">Couldn't load Sheets. Check your connection and reload.</p>`); return; }
+  if (S.tab !== "sheets") return;
+  SHEETS.mountSheets(root, { store, ent: ENT, track, readXlsx, api, signedIn: !!ENT.signed_in && !store.isDemo && !store.isLocal });
 }
 
 /** Phones: tables of records (one row per category, item…) become stacked rows — name and first figure, then the
@@ -1414,6 +1431,7 @@ function mountPins(host, { max = 99, period, rows = 6 } = {}) {
 function viewHome() {
   root.dataset.view = "home";
   viewMonth();
+  if (V2) v2HomeExtras();
   $("#cats").hidden = true;
   const host = document.createElement("div");
   host.className = isPhone() ? "pins pins-home pins-chip-row" : "pins pins-home";
@@ -1470,6 +1488,44 @@ function pinsIntro(after) {
   };
   box.querySelector("#pi-x").onclick = () => { track("pin:intro-skip"); finish([]); };
   go.onclick = () => { track("pin:intro-" + picked.size); finish([...picked].map((i) => ({ id: Math.random().toString(36).slice(2, 9), cmd: STARTER_PINS[i][1], title: STARTER_PINS[i][0] }))); };
+}
+// ---- v2 Home: a calm greeting, what's already handled, what's coming up, and (once) "how should money feel?".
+const FEELINGS = [["bills", "No surprise bills", "Rent, EMIs, yearly bills ahead"], ["spend", "Know what I can spend", "One clear number till payday"],
+  ["savings", "Stop dipping into savings", "Keep my cushion untouched"], ["goal", "Save for something", "A trip, a gadget, a fund"], ["see", "Just see where it goes", "Start noting, no setup"]];
+function v2HomeExtras() {
+  const set = settingsRec(), d = db(), s = E.summarize(d, S.period);
+  const h = new Date().getHours(), hello = h < 12 ? "Good morning" : h < 17 ? "Good afternoon" : "Good evening";
+  const paid = s.commitments.filter((c) => c.paid), due = s.commitments.filter((c) => !c.paid);
+  const top = document.createElement("div");
+  top.className = "v2-top";
+  top.innerHTML = `<p class="v2-hello">${hello}<span class="v2-note" aria-hidden="true">${s.verdict.kind === "ahead" ? "you're doing fine" : "one step at a time"}</span></p>
+    ${paid.length || due.length ? `<div class="v2-pills" aria-label="Commitments this month">
+      ${paid.length ? `<span class="v2-pl">Handled</span>${paid.slice(0, 5).map((c) => `<span class="v2-pill done">✓ ${esc(c.label)} <span class="num">${inr(c.amount)}</span></span>`).join("")}` : ""}
+      ${due.length ? `<span class="v2-pl">Coming up</span>${due.slice(0, 4).map((c) => `<span class="v2-pill due">${esc(c.label)} <span class="num">${inr(c.amount)}</span></span>`).join("")}` : ""}
+    </div>` : ""}`;
+  const summary = $("#summary");
+  if (summary) summary.before(top);
+  if (set && !set.data.feelings && !store.isDemo) {
+    const box = document.createElement("div");
+    box.className = "card v2-feel";
+    const picked = new Set();
+    const draw = () => {
+      box.innerHTML = `<h2>What would make money feel calmer for you?</h2><p class="muted">Pick up to 3. You can skip this.</p>
+        <div class="v2-feel-grid">${FEELINGS.map(([k, t, sub]) => `<button type="button" data-feel="${k}" aria-pressed="${picked.has(k)}" class="${picked.has(k) ? "on" : ""}"><strong>${t}</strong><span class="muted small">${sub}</span></button>`).join("")}</div>
+        <p class="row"><button type="button" class="primary" id="feel-go">${picked.size ? `Continue with ${picked.size}` : "Continue"}</button><button type="button" class="link-btn" id="feel-skip">Skip for now</button></p>`;
+      box.querySelectorAll("[data-feel]").forEach((b) => (b.onclick = () => { const k = b.dataset.feel; if (picked.has(k)) picked.delete(k); else if (picked.size < 3) picked.add(k); draw(); }));
+      const save = async (list) => {
+        try { await store.save({ id: set.id, type: "settings", data: { ...settingsRec().data, feelings: list } }); } catch (e) { /* ignore */ }
+        track("feel:" + (list.join("+") || "skip"));
+        box.remove();
+        if (list.includes("see")) focusFirstEntry();
+      };
+      box.querySelector("#feel-go").onclick = () => save([...picked]);
+      box.querySelector("#feel-skip").onclick = () => save([]);
+    };
+    draw();
+    top.after(box);
+  }
 }
 function viewLedger() { root.dataset.view = "ledger"; viewMonth(); $("#summary").hidden = true; }
 /** A row of sub-view buttons at the top of a destination. */
@@ -3320,7 +3376,7 @@ function viewSettings() {
   const keys = store.vault.keys;
   html(`
     <div class="card row" style="align-items:center"><h2 style="margin:0">Games</h2><span class="muted" style="margin-left:8px">A short break between entries.</span><span class="spacer"></span><span id="gcloud"></span></div>
-    <div class="card"><h2>Look</h2>${themePicker(themeKey(s.data.theme || "sky"), s.data.custom_theme)}
+    <div class="card" data-look><h2>Look</h2>${themePicker(themeKey(s.data.theme || "sky"), s.data.custom_theme)}
       <p><button id="customize">${s.data.custom_theme ? "Edit my theme" : "Create my own theme"}</button></p><div id="themeed"></div>
       <label>Screen transitions</label><div class="motion-pick">${MOTIONS.filter(([k]) => ["fade", "slide", "none"].includes(k)).map(([k, l]) => `<button type="button" data-motion-pick="${k}" class="${motion() === k ? "on" : ""}">${l}</button>`).join("")}</div>
       <details class="motion-more"${["zoom", "blur", "cascade"].includes(motion()) ? " open" : ""}><summary>More styles</summary><div class="motion-pick">${MOTIONS.filter(([k]) => !["fade", "slide", "none"].includes(k)).map(([k, l]) => `<button type="button" data-motion-pick="${k}" class="${motion() === k ? "on" : ""}">${l}</button>`).join("")}</div></details>

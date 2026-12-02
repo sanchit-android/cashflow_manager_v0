@@ -20,7 +20,7 @@ $("code-form").addEventListener("submit", async (e) => {
   e.preventDefault(); err();
   try {
     await api("/api/auth/verify-code", { method: "POST", body: { email: $("email").value, code: $("code").value } });
-    location.href = "/app";
+    location.href = "/login/"; // signed in now: /login/ sends you to the app version that is enabled
   } catch (x) { err(x.message); }
 });
 

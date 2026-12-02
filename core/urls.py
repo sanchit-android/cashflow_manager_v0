@@ -1,6 +1,6 @@
 from django.urls import path
 
-from . import google_auth, indexnow, monitor, seo, views
+from . import google_auth, indexnow, monitor, payments, seo, views
 
 urlpatterns = [
     path("", views.landing),
@@ -20,6 +20,16 @@ urlpatterns = [
     path("auth/google/callback", google_auth.callback),
     path("auth/google/link", google_auth.link),
     path("app", views.app_page),
+    path("appv2", views.app_page, {"ui": "v2"}),
+    path("pay/return", payments.pay_return),
+    path("pay/cashfree/<str:order_id>", payments.cashfree_page),
+    path("api/pay/config", payments.pay_config),
+    path("api/pay/checkout", payments.checkout),
+    path("api/pay/status", payments.pay_status),
+    path("api/pay/webhook/cashfree", payments.webhook_cashfree),
+    path("api/pay/webhook/dodo", payments.webhook_dodo),
+    path("api/admin/payments", payments.admin_payments),
+    path("api/admin/entitlement", payments.admin_entitlement),
     path("demo/", views.demo_page),
     path("api/auth/request-code", views.request_code),
     path("api/auth/verify-code", views.verify_code),

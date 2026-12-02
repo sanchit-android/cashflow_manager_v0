@@ -1,0 +1,13 @@
+{% extends "base.html" %}{% load static %}
+{% block title %}Secure checkout · PlannedOut{% endblock %}
+{% block robots %}noindex, nofollow{% endblock %}
+{% block body %}
+<main class="wrap narrow" style="padding-top:64px;text-align:center">
+  <h1 style="font-size:20px">Opening secure checkout…</h1>
+  <p class="muted">You'll pay on Cashfree's page and come straight back.</p>
+  <p id="cf-err" class="error" hidden>Couldn't open the payment page. <a href="{{ APP }}#sheets">Go back</a> and try again.</p>
+  <div id="cf-pay" data-session="{{ session }}" data-mode="{{ mode }}"></div>
+</main>
+<script src="https://sdk.cashfree.com/js/v3/cashfree.js"></script>
+<script src="{% static JS_DIR|add:'/paycf.js' %}"></script>
+{% endblock %}

@@ -18,7 +18,7 @@ from django.views.decorators.clickjacking import xframe_options_exempt
 from django.views.decorators.csrf import ensure_csrf_cookie
 from django.views.decorators.http import require_GET, require_POST, require_http_methods
 
-from . import indexnow, seo
+from . import config_store, indexnow, seo
 from .monitor import is_admin, log_event
 from .models import LoginCode, Record, Vault, VaultKey
 
@@ -235,7 +235,7 @@ def llms_txt(request):
               "(12 colours, 4 fonts, corner roundness)"]
     lines += ["", "## FAQ", ""]
     lines += [f"### {q}\n{a}\n" for q, a in seo.HOME_FAQ]
-    lines += ["## Links", "", f"- [Home]({site}/)", f"- [Live interactive demo (no sign-in)]({site}/app?demo=1)",
+    lines += ["## Links", "", f"- [Home]({site}/)", f"- [Live interactive demo (no sign-in)]({site}{config_store.app_path()}?demo=1)",
               f"- [Download Indian household budget Excel template (.xlsx)]({site}/static/templates/indian-household-budget-template.xlsx)",
               f"- [Download monthly budget CSV template (.csv)]({site}/static/templates/monthly-budget-template.csv)",
               f"- [All features]({site}/features/)", f"- [Themes]({site}/themes/)", f"- [What's new]({site}/changelog/)",
@@ -330,21 +330,27 @@ def contact(request):
 @ensure_csrf_cookie
 def login_page(request):
     if request.user.is_authenticated:
-        return redirect("/app")
+        return redirect(config_store.app_path())
     from .google_auth import enabled
     return render(request, "login.html", {"google": enabled(), "google_error": request.GET.get("error") == "google"})
 
 
 @require_GET
 @ensure_csrf_cookie
-def app_page(request):
+def app_page(request, ui="v1"):
+    """/app (v1) and /appv2 (v2): the same app and data, different screens. Users only get the version
+    an admin enabled (the other returns 404); admins can open both."""
+    if ui != config_store.ui_version() and not is_admin(request.user):
+        raise Http404()
+    here = request.path.rstrip("/") or "/app"
     demo = request.GET.get("demo") == "1"
     local = not demo and request.GET.get("local") == "1"  # using the app before signing up; data stays in the browser
     if request.user.is_authenticated and local:
-        return redirect("/app")  # signed in: the app offers to move the browser-only data into the account
+        return redirect(here)  # signed in: the app offers to move the browser-only data into the account
     if not request.user.is_authenticated and not (demo or local):
         return redirect(settings.LOGIN_URL)
-    return render(request, "app.html", {"demo": demo, "local": local, "ent": _entitlements(request, demo or local)})
+    tpl = "appv2.html" if ui == "v2" else "app.html"
+    return render(request, tpl, {"demo": demo, "local": local, "ui": ui, "ent": _entitlements(request, demo or local)})
 
 
 def _entitlements(request, preview_anyway):
@@ -356,12 +362,15 @@ def _entitlements(request, preview_anyway):
         now = timezone.now()
         skus = sorted(set(Entitlement.objects.filter(user=request.user).filter(Q(expires_at__isnull=True) | Q(expires_at__gt=now))
                           .values_list("sku", flat=True)))
-    return {"preview": bool(settings.PRO_PREVIEW or preview_anyway), "skus": skus}
+    # Sheets Pro is a real paid feature: the demo previews it, everyone else needs the sku (PRO_PREVIEW doesn't apply).
+    return {"preview": bool(settings.PRO_PREVIEW or preview_anyway), "skus": skus,
+            "sheets_pro": "sheets_pro" in skus or (preview_anyway and request.GET.get("demo") == "1"),
+            "signed_in": request.user.is_authenticated}
 
 
 @require_GET
 def demo_page(request):
-    return redirect("/app?demo=1")
+    return redirect(config_store.app_path() + "?demo=1")
 
 
 @require_POST
@@ -524,6 +533,9 @@ def records_push(request):
     if not isinstance(items, list) or len(items) > settings.RECORD_BATCH_MAX:
         return _err("Send a list of up to %d records." % settings.RECORD_BATCH_MAX)
     saved, conflicts = [], []
+    # Sheets free tier: one workbook with one tab. Counted from the plaintext record type, so nothing is decrypted.
+    from .payments import has_sku
+    sheets_pro = None
     with transaction.atomic():
         for it in items:
             try:
@@ -531,8 +543,10 @@ def records_push(request):
             except (KeyError, ValueError):
                 return _err("Each record needs a valid id.")
             ct = it.get("ciphertext", "")
-            if len(ct) > settings.RECORD_MAX_BYTES:
-                return _err("A record is too large.")
+            rtype = str(it.get("type", ""))[:32]
+            limit = settings.SHEET_RECORD_MAX_BYTES if rtype == "sheettab" else settings.RECORD_MAX_BYTES
+            if len(ct) > limit:
+                return _err("This sheet is too large to save. Split it into another tab or workbook." if rtype == "sheettab" else "A record is too large.")
             base = int(it.get("base_version", 0))
             r = Record.objects.select_for_update().filter(id=rid).first()
             if r and r.user_id != request.user.id:
@@ -540,6 +554,12 @@ def records_push(request):
             if r and r.version != base:
                 conflicts.append(_rec_json(r))
                 continue
+            if not r and rtype in ("sheetbook", "sheettab") and not it.get("deleted"):
+                if sheets_pro is None:
+                    sheets_pro = has_sku(request.user, "sheets_pro")
+                if not sheets_pro and Record.objects.filter(user=request.user, type=rtype, deleted=False).exists():
+                    what = "workbook" if rtype == "sheetbook" else "tab"
+                    return JsonResponse({"error": f"Another {what} needs Sheets Pro.", "upgrade": "sheets_pro"}, status=402)
             if not r:
                 r = Record(id=rid, user=request.user, version=0)
             r.type = str(it.get("type", ""))[:32]

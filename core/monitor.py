@@ -304,7 +304,7 @@ class MonitorMiddleware:
         else:
             source, name, host, campaign = classify(request.META.get("HTTP_REFERER", ""), request.META.get("QUERY_STRING", ""),
                                                     request.get_host().split(":")[0].lower().removeprefix("www."))
-        is_app = path.rstrip("/") == "/app" and not bot
+        is_app = path.rstrip("/") in ("/app", "/appv2") and not bot
         PageView.objects.create(path=path[:200], status=status, ms=ms, visitor=visitor, user_id=user_id,
                                 source=source, source_name=name[:64], referrer_host=host[:120], utm_campaign=campaign,
                                 device="bot" if bot else device_of(ua),
@@ -628,7 +628,7 @@ def tech(request):
         if v["source_name"]:
             source_names[v["source"]][v["source_name"]] += 1
     login_visitors = {(timezone.localtime(p["created_at"]).date(), p["visitor"]) for p in humans if p["path"].startswith("/login")}
-    signed_in_visitors = {(timezone.localtime(p["created_at"]).date(), p["visitor"]) for p in humans if p["path"] == "/app"}
+    signed_in_visitors = {(timezone.localtime(p["created_at"]).date(), p["visitor"]) for p in humans if p["path"] in ("/app", "/appv2")}
 
     # requests and errors
     es = EndpointStat.objects.filter(hour__gte=since)

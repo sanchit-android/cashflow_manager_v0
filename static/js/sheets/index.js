@@ -1,0 +1,459 @@
+// PlannedOut Sheets: private, always-saved spreadsheets inside the app (shared by /app and /appv2).
+// Loaded on demand when the Sheets tab opens, so Home and the Ledger never pay for it.
+//
+// Storage reuses the app's encrypted records: one "sheetbook" record per workbook (name, tab order) and one
+// "sheettab" record per tab (cells, column widths). The server only sees the record type, so it can enforce the
+// free tier (1 workbook × 1 tab) without reading anything.
+import { Calc, FUNCTION_NAMES, addr, parseAddr, isErr, literal } from "./formula.js";
+import { mountGrid, displayValue } from "./grid.js";
+import { toXlsx, toCsv, download } from "./export.js";
+import { TEMPLATES } from "./templates.js";
+
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const rawOf = (cell) => (cell && typeof cell === "object" ? cell.v : cell);
+const LOCK = '<svg viewBox="0 0 24 24" width="13" height="13" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>';
+const ago = (iso) => { if (!iso) return ""; const m = Math.round((Date.now() - new Date(iso)) / 60000); return m < 1 ? "just now" : m < 60 ? `${m} min ago` : m < 1440 ? `${Math.round(m / 60)} h ago` : new Date(iso).toLocaleDateString("en-IN", { day: "numeric", month: "short" }); };
+
+let ctx, root, view = { book: null, tab: null }, grid = null, calc = null, saveTimers = new Map(), status = "saved", payCfg = null;
+
+/** ctx: { store, ent, track, readXlsx, api, signedIn } */
+export function mountSheets(host, context) {
+  ctx = context; root = host;
+  root.dataset.view = "sheets";
+  handleReturnFromPayment();
+  const remembered = (() => { try { return sessionStorage.getItem("po-sheets-book"); } catch (e) { return null; } })();
+  if (view.book && bookRec(view.book)) openBook(view.book, view.tab);
+  else if (remembered && bookRec(remembered)) openBook(remembered);
+  else home();
+}
+export function unmountSheets() { flushAll(); if (grid) { grid.destroy(); grid = null; } }
+
+// ---------- data ----------
+const books = () => ctx.store.ofType("sheetbook").sort((a, b) => String(b.data.updated || "").localeCompare(String(a.data.updated || "")));
+const bookRec = (id) => ctx.store.ofType("sheetbook").find((r) => r.id === id);
+const tabRec = (id) => ctx.store.ofType("sheettab").find((r) => r.id === id);
+const tabsOf = (bookId) => { const b = bookRec(bookId); if (!b) return []; const all = ctx.store.ofType("sheettab").filter((t) => t.data.book === bookId); const order = b.data.tabs || []; return all.sort((x, y) => order.indexOf(x.id) - order.indexOf(y.id)); };
+const allTabsCount = () => ctx.store.ofType("sheettab").length;
+const isPro = () => !!(ctx.ent && ctx.ent.sheets_pro) || ctx.store.isDemo;
+const canAddBook = () => isPro() || books().length === 0;
+const canAddTab = () => isPro() || allTabsCount() === 0;
+
+async function saveBook(id, data) { const [rid] = await ctx.store.save({ id, type: "sheetbook", data: { ...data, updated: new Date().toISOString() } }); return rid; }
+async function saveTabNow(id) {
+  const t = tabRec(id); if (!t) return;
+  await ctx.store.save({ id, type: "sheettab", data: t.data });
+}
+function queueSave(tabId) {
+  setStatus("saving");
+  clearTimeout(saveTimers.get(tabId));
+  saveTimers.set(tabId, setTimeout(async () => {
+    saveTimers.delete(tabId);
+    try {
+      await saveTabNow(tabId);
+      const b = bookRec(view.book); if (b) await saveBook(b.id, b.data);
+      if (!saveTimers.size) setStatus("saved");
+    } catch (e) { setStatus("error", e.message); }
+  }, 900));
+}
+function flushAll() { for (const [id, t] of saveTimers) { clearTimeout(t); saveTabNow(id).catch(() => {}); } saveTimers.clear(); }
+window.addEventListener("beforeunload", (e) => { if (saveTimers.size) { flushAll(); e.preventDefault(); e.returnValue = ""; } });
+function setStatus(s, msg) {
+  status = s;
+  const el = root && root.querySelector("#sh-status");
+  if (!el) return;
+  el.className = "sh-status " + s;
+  el.textContent = s === "saving" ? "Saving…" : s === "error" ? "Couldn't save: " + (msg || "try again") : ctx.store.isDemo ? "Demo: not saved" : ctx.store.isLocal ? "Saved in this browser ✓" : "Saved ✓";
+}
+
+// Create a workbook (+ its first tab) from rows, enforcing the free limits on the client too.
+async function createBook(name, tabs) {
+  if (!canAddBook()) { paywall("book"); return null; }
+  const want = tabs.length ? tabs : [{ name: "Sheet1", cells: {} }];
+  const keep = isPro() ? want : want.slice(0, 1);
+  if (!isPro() && allTabsCount() > 0) { paywall("tab"); return null; }
+  try {
+    const bookId = crypto.randomUUID(), tabIds = keep.map(() => crypto.randomUUID());
+    await ctx.store.save(keep.map((t, i) => ({ id: tabIds[i], type: "sheettab", data: { book: bookId, name: t.name, cells: t.cells, widths: t.widths || {} } })));
+    await saveBook(bookId, { name, tabs: tabIds, created: new Date().toISOString() });
+    ctx.track && ctx.track("sheets:create");
+    return { id: bookId, dropped: want.length - keep.length };
+  } catch (e) { if (/Sheets Pro/.test(e.message)) { paywall("book"); return null; } alert(e.message); return null; }
+}
+
+// ---------- home (workbooks) ----------
+function home() {
+  if (grid) { grid.destroy(); grid = null; }
+  view = { book: null, tab: null };
+  try { sessionStorage.removeItem("po-sheets-book"); } catch (e) { /* ignore */ }
+  const list = books(), pro = isPro();
+  root.innerHTML = `<section class="sh-home">
+    <div class="sh-head"><div><h1>Sheets</h1><p class="muted">Every Excel function, always saved, encrypted on your device. Not even we can read them.</p></div>
+      <span class="sh-plan">${pro ? "Sheets Pro ✓" : "Free plan · 1 workbook · 1 tab"}</span></div>
+    <div class="sh-top">
+      <div class="sh-books"><h2>Your workbooks</h2><div class="sh-grid">
+        ${list.map((b) => `<div class="sh-book card" data-open="${b.id}" role="button" tabindex="0" aria-label="Open ${esc(b.data.name)}">
+          <div class="sh-thumb" aria-hidden="true"></div><div class="sh-book-name">${esc(b.data.name)}</div>
+          <div class="muted small">${(b.data.tabs || []).length} tab${(b.data.tabs || []).length === 1 ? "" : "s"} · ${ago(b.data.updated)}</div>
+          <div class="sh-book-acts"><button type="button" class="link-btn" data-rename="${b.id}">Rename</button><button type="button" class="link-btn" data-del="${b.id}">Delete</button></div></div>`).join("")}
+        <button type="button" class="sh-new card" id="sh-new"><span class="sh-plus">＋</span><span>New workbook</span>${canAddBook() ? "" : `<span class="sh-pro">${LOCK} Pro</span>`}</button>
+      </div></div>
+      <div class="sh-import"><h2>Bring your Excel here</h2>
+        <label class="sh-drop" id="sh-drop"><input type="file" id="sh-file" accept=".xlsx,.csv" hidden>
+          <strong>Drop a .xlsx or .csv here</strong><span class="muted small">${pro ? "Every tab comes across. Formulas arrive as their values." : "Free: the first tab of one file. Pro: whole workbooks."}</span>
+          <span class="sh-btn">Choose file</span></label></div>
+    </div>
+    <h2>Start from a template</h2>
+    <div class="sh-templates">${TEMPLATES.map((t, i) => `<button type="button" class="sh-tpl card" data-tpl="${i}"><span class="sh-tpl-thumb" style="--tpl:${t.tint}" aria-hidden="true"></span><strong>${esc(t.name)}</strong><span class="muted small">${esc(t.sub)}</span></button>`).join("")}</div>
+    ${pro ? "" : `<div class="sh-founding card"><span class="sh-hand">founding member</span><span>Unlimited workbooks and tabs, formulas across tabs and Excel import of whole workbooks.</span><span class="spacer"></span><button type="button" class="link-btn" id="sh-seepro">See Pro</button></div>`}
+  </section>`;
+  root.querySelectorAll("[data-open]").forEach((el) => {
+    const go = (e) => { if (e.target.closest("button")) return; openBook(el.dataset.open); };
+    el.onclick = go; el.onkeydown = (e) => { if (e.key === "Enter") go(e); };
+  });
+  root.querySelectorAll("[data-rename]").forEach((b) => (b.onclick = async () => {
+    const r = bookRec(b.dataset.rename), name = prompt("Workbook name", r.data.name);
+    if (name && name.trim()) { await saveBook(r.id, { ...r.data, name: name.trim().slice(0, 80) }); home(); }
+  }));
+  root.querySelectorAll("[data-del]").forEach((b) => (b.onclick = async () => {
+    const r = bookRec(b.dataset.del);
+    if (!confirm(`Delete "${r.data.name}" and all its tabs? This can't be undone.`)) return;
+    const tabs = tabsOf(r.id);
+    await ctx.store.save([...tabs.map((t) => ({ id: t.id, type: "sheettab", deleted: true })), { id: r.id, type: "sheetbook", deleted: true }]);
+    ctx.track && ctx.track("sheets:delete");
+    home();
+  }));
+  root.querySelector("#sh-new").onclick = async () => { const r = await createBook("Untitled workbook", []); if (r) openBook(r.id); };
+  root.querySelectorAll("[data-tpl]").forEach((b) => (b.onclick = async () => {
+    const t = TEMPLATES[+b.dataset.tpl];
+    const r = await createBook(t.name, t.tabs.map((x) => ({ name: x.name, cells: rowsToCells(x.rows), widths: x.widths })));
+    if (r) { ctx.track && ctx.track("sheets:template:" + t.key); openBook(r.id); }
+  }));
+  const file = root.querySelector("#sh-file"), drop = root.querySelector("#sh-drop");
+  file.onchange = () => file.files[0] && importFile(file.files[0]);
+  drop.ondragover = (e) => { e.preventDefault(); drop.classList.add("over"); };
+  drop.ondragleave = () => drop.classList.remove("over");
+  drop.ondrop = (e) => { e.preventDefault(); drop.classList.remove("over"); const f = e.dataTransfer.files[0]; if (f) importFile(f); };
+  const sp = root.querySelector("#sh-seepro"); if (sp) sp.onclick = () => paywall("see");
+}
+
+export function rowsToCells(rows) {
+  const cells = {};
+  rows.forEach((row, r) => row.forEach((v, c) => {
+    if (v == null || v === "") return;
+    cells[addr(c + 1, r + 1)] = typeof v === "object" ? v : String(v);
+  }));
+  return cells;
+}
+function parseCsv(text) {
+  const rows = []; let row = [], cur = "", q = false;
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    if (q) { if (ch === '"') { if (text[i + 1] === '"') { cur += '"'; i++; } else q = false; } else cur += ch; continue; }
+    if (ch === '"') q = true;
+    else if (ch === ",") { row.push(cur); cur = ""; }
+    else if (ch === "\n" || ch === "\r") { if (ch === "\r" && text[i + 1] === "\n") i++; row.push(cur); rows.push(row); row = []; cur = ""; }
+    else cur += ch;
+  }
+  if (cur !== "" || row.length) { row.push(cur); rows.push(row); }
+  return rows;
+}
+async function importFile(f) {
+  const name = f.name.replace(/\.(xlsx|csv)$/i, "").slice(0, 80) || "Imported";
+  try {
+    let tabs = [];
+    if (/\.csv$/i.test(f.name)) tabs = [{ name: "Sheet1", cells: rowsToCells(parseCsv((await f.text()).replace(/^﻿/, ""))) }];
+    else {
+      const bookX = await ctx.readXlsx(await f.arrayBuffer());
+      for (const sn of bookX.sheetNames) {
+        const rows = bookX.sheet(sn).rows().map((r) => r.map((v) => (v == null ? "" : typeof v === "number" || typeof v === "boolean" ? String(v) : String(v))));
+        tabs.push({ name: sn.slice(0, 40), cells: rowsToCells(rows) });
+      }
+    }
+    if (!tabs.length) { alert("That file looks empty."); return; }
+    const r = await createBook(name, tabs);
+    if (!r) return;
+    ctx.track && ctx.track("sheets:import");
+    openBook(r.id);
+    if (r.dropped) setTimeout(() => notice(`Imported the first tab. ${r.dropped} more tab${r.dropped === 1 ? "" : "s"} need Sheets Pro.`, "Unlock", () => paywall("tab")), 300);
+  } catch (e) { alert("Couldn't read that file: " + e.message); }
+}
+
+// ---------- editor ----------
+function openBook(bookId, tabId) {
+  const b = bookRec(bookId); if (!b) return home();
+  const tabs = tabsOf(bookId);
+  if (!tabs.length) return home();
+  view = { book: bookId, tab: tabId && tabs.some((t) => t.id === tabId) ? tabId : (b.data.active && tabs.some((t) => t.id === b.data.active) ? b.data.active : tabs[0].id) };
+  try { sessionStorage.setItem("po-sheets-book", bookId); } catch (e) { /* ignore */ }
+  const getTab = (k) => {
+    const list = tabsOf(view.book);
+    const t = list.find((x) => x.id === k) || list.find((x) => x.data.name.toLowerCase() === String(k).toLowerCase());
+    return t ? { id: t.id, name: t.data.name, cells: t.data.cells || (t.data.cells = {}), widths: t.data.widths } : null;
+  };
+  calc = new Calc(getTab);
+  root.innerHTML = `<section class="sh-ed">
+    <div class="sh-bar">
+      <button type="button" class="link-btn" id="sh-back">← All workbooks</button>
+      <h1 class="sh-title" id="sh-title" title="Rename">${esc(b.data.name)}</h1>
+      <span id="sh-status" class="sh-status saved"></span>
+      <span class="spacer"></span>
+      <div class="sh-menu-wrap"><button type="button" id="sh-export" aria-haspopup="menu">Export ▾</button>
+        <div class="sh-menu" id="sh-export-menu" role="menu" hidden><button type="button" role="menuitem" data-exp="xlsx">Excel (.xlsx), all tabs</button><button type="button" role="menuitem" data-exp="csv">CSV, this tab</button></div></div>
+    </div>
+    <div class="sh-tools" role="toolbar" aria-label="Format">
+      <button type="button" data-undo title="Undo (Ctrl+Z)" aria-label="Undo">↶</button><button type="button" data-redo title="Redo (Ctrl+Y)" aria-label="Redo">↷</button>
+      <span class="sh-sep"></span>
+      <button type="button" data-tog="b" title="Bold (Ctrl+B)" aria-label="Bold"><b>B</b></button>
+      <button type="button" data-fmt="inr" title="Rupees">₹</button><button type="button" data-fmt="usd" title="Dollars">$</button>
+      <button type="button" data-fmt="pct" title="Percent">%</button><button type="button" data-fmt="num" title="Number with commas">1,000</button>
+      <button type="button" data-fmt="date" title="Date">Date</button><button type="button" data-fmt="" title="Clear number format">Plain</button>
+      <span class="sh-sep"></span>
+      <button type="button" data-tog="s" class="sh-secret-btn" title="Hide the value (double-click a cell to reveal for 10 seconds)">Make secret</button>
+      <span class="spacer"></span>
+      <button type="button" id="sh-fx" title="Functions" aria-haspopup="dialog">fx list</button>
+    </div>
+    <div class="sh-fbar"><span class="sh-name" id="sh-name">A1</span><span class="sh-fx-label" aria-hidden="true">fx</span>
+      <input id="sh-formula" aria-label="Cell contents or formula" spellcheck="false" autocomplete="off" placeholder="Type a value or a formula like =SUM(B2:B9)"></div>
+    <div class="sh-gridhost" id="sh-grid"></div>
+    <div class="sh-tabs">
+      <div class="sh-tablist" role="tablist" id="sh-tablist"></div>
+      <button type="button" class="sh-addtab" id="sh-addtab" aria-label="Add a tab">＋</button>
+      <span class="spacer"></span><span class="sh-agg muted small" id="sh-agg"></span>
+    </div>
+  </section>`;
+  setStatus(status === "saving" ? "saving" : "saved");
+  const formula = root.querySelector("#sh-formula"), nameBox = root.querySelector("#sh-name");
+  const t = getTab(view.tab);
+  grid = mountGrid(root.querySelector("#sh-grid"), {
+    tab: t, calc,
+    onChange: () => { const rec = tabRec(view.tab); rec.data.cells = getTab(view.tab).cells; queueSave(view.tab); },
+    onWidth: () => { const rec = tabRec(view.tab); rec.data.widths = getTab(view.tab).widths; queueSave(view.tab); },
+    onSelect: (a, raw, cell, range) => {
+      nameBox.textContent = range.label;
+      if (document.activeElement !== formula) formula.value = cell && typeof cell === "object" && cell.s ? "" : raw;
+      formula.placeholder = cell && typeof cell === "object" && cell.s ? "Secret cell: double-click to reveal" : "Type a value or a formula like =SUM(B2:B9)";
+      aggregate(range);
+    },
+    onEditing: (v) => { formula.value = v; },
+  });
+  // Grid keeps its own tab object; keep the record pointing at the same cells object.
+  const rec0 = tabRec(view.tab); rec0.data.cells = t.cells;
+  formula.onkeydown = (e) => {
+    if (e.key === "Enter") { e.preventDefault(); grid.setRaw(grid.current(), formula.value); grid.focus(); }
+    else if (e.key === "Escape") { e.preventDefault(); grid.focus(); }
+  };
+  root.querySelector("#sh-back").onclick = () => { flushAll(); home(); };
+  root.querySelector("#sh-title").onclick = async () => {
+    const name = prompt("Workbook name", bookRec(view.book).data.name);
+    if (name && name.trim()) { const r = bookRec(view.book); await saveBook(r.id, { ...r.data, name: name.trim().slice(0, 80) }); root.querySelector("#sh-title").textContent = name.trim(); }
+  };
+  root.querySelector("[data-undo]").onclick = () => { grid.undo(); grid.focus(); };
+  root.querySelector("[data-redo]").onclick = () => { grid.undo(true); grid.focus(); };
+  root.querySelectorAll("[data-tog]").forEach((b) => (b.onclick = () => { grid.toggle(b.dataset.tog); grid.focus(); }));
+  root.querySelectorAll("[data-fmt]").forEach((b) => (b.onclick = () => { grid.toggle("f", b.dataset.fmt || ""); grid.focus(); }));
+  root.querySelector("#sh-fx").onclick = fxList;
+  const exp = root.querySelector("#sh-export"), menu = root.querySelector("#sh-export-menu");
+  exp.onclick = () => { menu.hidden = !menu.hidden; };
+  document.addEventListener("click", (e) => { if (!e.target.closest(".sh-menu-wrap") && menu) menu.hidden = true; }, { once: false });
+  menu.querySelectorAll("[data-exp]").forEach((b) => (b.onclick = () => {
+    menu.hidden = true;
+    const bk = bookRec(view.book), list = tabsOf(view.book).map((x) => getTab(x.id)), v = (tid, a) => calc.value(tid, a);
+    if (b.dataset.exp === "xlsx") download(toXlsx(list, v), `${bk.data.name}.xlsx`);
+    else download(toCsv(getTab(view.tab), v), `${bk.data.name} - ${getTab(view.tab).name}.csv`);
+    ctx.track && ctx.track("sheets:export:" + b.dataset.exp);
+  }));
+  root.querySelector("#sh-addtab").onclick = addTab;
+  drawTabs();
+  grid.focus();
+  ctx.track && ctx.track("sheets:open");
+}
+
+function aggregate(range) {
+  const el = root.querySelector("#sh-agg"); if (!el) return;
+  const { ca, cb, ra, rb } = range;
+  if (ca === cb && ra === rb) { el.textContent = ""; return; }
+  let sum = 0, n = 0, count = 0;
+  const cells = (cb - ca + 1) * (rb - ra + 1);
+  if (cells > 20000) { el.textContent = ""; return; }
+  for (let r = ra; r <= rb; r++) for (let c = ca; c <= cb; c++) {
+    const v = calc.value(view.tab, addr(c, r));
+    if (v != null && v !== "") count++;
+    if (typeof v === "number") { sum += v; n++; }
+  }
+  el.textContent = n ? `Sum ${sum.toLocaleString("en-IN", { maximumFractionDigits: 2 })} · Average ${(sum / n).toLocaleString("en-IN", { maximumFractionDigits: 2 })} · Count ${count}` : `Count ${count}`;
+}
+
+function drawTabs() {
+  const list = tabsOf(view.book), el = root.querySelector("#sh-tablist");
+  el.innerHTML = list.map((t) => `<button type="button" role="tab" class="sh-tab${t.id === view.tab ? " on" : ""}" aria-selected="${t.id === view.tab}" data-tab="${t.id}">${esc(t.data.name)}</button>`).join("");
+  el.querySelectorAll("[data-tab]").forEach((b) => {
+    b.onclick = () => switchTab(b.dataset.tab);
+    b.ondblclick = () => tabMenu(b.dataset.tab, b);
+    b.oncontextmenu = (e) => { e.preventDefault(); tabMenu(b.dataset.tab, b); };
+  });
+  const add = root.querySelector("#sh-addtab");
+  add.innerHTML = canAddTab() ? "＋" : `＋<span class="sh-pro-dot" aria-hidden="true">${LOCK}</span>`;
+  add.title = canAddTab() ? "Add a tab" : "Add a tab (Sheets Pro)";
+}
+function switchTab(id) {
+  if (id === view.tab) return;
+  view.tab = id;
+  const b = bookRec(view.book); b.data.active = id;
+  const t = tabRec(id);
+  grid.setTab({ id: t.id, name: t.data.name, cells: t.data.cells || (t.data.cells = {}), widths: t.data.widths });
+  drawTabs(); grid.focus();
+}
+async function addTab() {
+  if (!canAddTab()) { ctx.track && ctx.track("upgrade:view:tab"); return paywall("tab"); }
+  const b = bookRec(view.book), list = tabsOf(view.book);
+  let n = list.length + 1; while (list.some((t) => t.data.name.toLowerCase() === `sheet${n}`)) n++;
+  const id = crypto.randomUUID();
+  try {
+    await ctx.store.save({ id, type: "sheettab", data: { book: b.id, name: `Sheet${n}`, cells: {}, widths: {} } });
+    await saveBook(b.id, { ...b.data, tabs: [...(b.data.tabs || []), id], active: id });
+    switchTab(id);
+  } catch (e) { if (/Sheets Pro/.test(e.message)) paywall("tab"); else alert(e.message); }
+}
+function tabMenu(id, anchor) {
+  document.querySelectorAll(".sh-tabmenu").forEach((m) => m.remove());
+  const list = tabsOf(view.book), i = list.findIndex((t) => t.id === id), pro = isPro();
+  const m = document.createElement("div");
+  m.className = "sh-menu sh-tabmenu"; m.setAttribute("role", "menu");
+  m.innerHTML = `<button type="button" data-a="rename">Rename</button>
+    <button type="button" data-a="dup">${pro ? "" : LOCK + " "}Duplicate</button>
+    ${i > 0 ? '<button type="button" data-a="left">Move left</button>' : ""}${i < list.length - 1 ? '<button type="button" data-a="right">Move right</button>' : ""}
+    ${list.length > 1 ? '<button type="button" data-a="del" class="danger">Delete tab</button>' : ""}`;
+  document.body.appendChild(m);
+  const r = anchor.getBoundingClientRect();
+  Object.assign(m.style, { position: "fixed", left: r.left + "px", bottom: window.innerHeight - r.top + 6 + "px" });
+  const close = () => { m.remove(); document.removeEventListener("pointerdown", out); };
+  const out = (e) => { if (!m.contains(e.target)) close(); };
+  setTimeout(() => document.addEventListener("pointerdown", out), 0);
+  m.querySelectorAll("[data-a]").forEach((b) => (b.onclick = async () => {
+    close();
+    const bk = bookRec(view.book), t = tabRec(id);
+    if (b.dataset.a === "rename") {
+      const name = prompt("Tab name", t.data.name);
+      if (!name || !name.trim()) return;
+      if (list.some((x) => x.id !== id && x.data.name.toLowerCase() === name.trim().toLowerCase())) { alert("Another tab already has that name."); return; }
+      t.data.name = name.trim().slice(0, 40); calc.reset(); await saveTabNow(id); drawTabs(); grid.refresh();
+    } else if (b.dataset.a === "dup") {
+      if (!canAddTab()) return paywall("tab");
+      const nid = crypto.randomUUID();
+      await ctx.store.save({ id: nid, type: "sheettab", data: { book: bk.id, name: (t.data.name + " copy").slice(0, 40), cells: JSON.parse(JSON.stringify(t.data.cells || {})), widths: { ...(t.data.widths || {}) } } });
+      const order = [...bk.data.tabs]; order.splice(order.indexOf(id) + 1, 0, nid);
+      await saveBook(bk.id, { ...bk.data, tabs: order }); switchTab(nid);
+    } else if (b.dataset.a === "left" || b.dataset.a === "right") {
+      const order = list.map((x) => x.id), j = order.indexOf(id), k = j + (b.dataset.a === "left" ? -1 : 1);
+      [order[j], order[k]] = [order[k], order[j]];
+      await saveBook(bk.id, { ...bk.data, tabs: order }); drawTabs();
+    } else if (b.dataset.a === "del") {
+      if (!confirm(`Delete the tab "${t.data.name}"? This can't be undone.`)) return;
+      await ctx.store.save({ id, type: "sheettab", deleted: true });
+      await saveBook(bk.id, { ...bk.data, tabs: bk.data.tabs.filter((x) => x !== id) });
+      calc.reset();
+      if (view.tab === id) { view.tab = null; switchTab(tabsOf(view.book)[0].id); } else drawTabs();
+    }
+  }));
+}
+
+function fxList() {
+  const back = modal(`<h2>Functions</h2><p class="muted small">Type them in a cell after <code>=</code>, e.g. <code>=SUMIF(A2:A50,"Food",C2:C50)</code>. References to another tab look like <code>=Budget!B4</code>.</p>
+    <input type="search" id="fx-q" placeholder="Search functions" aria-label="Search functions">
+    <div class="sh-fxgrid" id="fx-list">${FUNCTION_NAMES.map((f) => `<button type="button" data-f="${f}">${f}</button>`).join("")}</div>`);
+  const q = back.querySelector("#fx-q");
+  q.oninput = () => back.querySelectorAll("[data-f]").forEach((b) => (b.hidden = !b.dataset.f.includes(q.value.toUpperCase())));
+  back.querySelectorAll("[data-f]").forEach((b) => (b.onclick = () => { back.remove(); const f = root.querySelector("#sh-formula"); f.value = `=${b.dataset.f}(`; f.focus(); }));
+  q.focus();
+}
+
+// ---------- dialogs ----------
+function modal(inner) {
+  const back = document.createElement("div");
+  back.className = "sh-modal-back";
+  back.innerHTML = `<div class="sh-modal card" role="dialog" aria-modal="true"><button type="button" class="sh-x" aria-label="Close">✕</button>${inner}</div>`;
+  document.body.appendChild(back);
+  const close = () => { back.remove(); document.removeEventListener("keydown", onKey); if (grid) grid.focus(); };
+  const onKey = (e) => { if (e.key === "Escape") close(); };
+  document.addEventListener("keydown", onKey);
+  back.addEventListener("click", (e) => { if (e.target === back) close(); });
+  back.querySelector(".sh-x").onclick = close;
+  back.close = close;
+  return back;
+}
+function notice(text, action, fn) {
+  const el = document.createElement("div");
+  el.className = "sh-toast"; el.setAttribute("role", "status");
+  el.innerHTML = `<span>${esc(text)}</span>${action ? `<button type="button" class="link-btn">${esc(action)}</button>` : ""}`;
+  document.body.appendChild(el);
+  if (action) el.querySelector("button").onclick = () => { el.remove(); fn(); };
+  setTimeout(() => el.remove(), 8000);
+}
+
+async function paywall(reason) {
+  ctx.track && ctx.track("upgrade:view:sheets:" + reason);
+  const title = reason === "book" ? "Need another workbook?" : reason === "tab" ? "Need another tab?" : "Sheets Pro";
+  const back = modal(`<div class="sh-pay">
+    <h2>${title}</h2>
+    <p>Your first workbook is free forever. Pro adds unlimited workbooks and tabs, formulas across tabs and Excel import of whole workbooks.</p>
+    <div id="pay-body"><p class="muted">Loading price…</p></div>
+    <p class="muted small">Encrypted on your device. Only you can read your sheets. One payment, yours for life.</p></div>`);
+  const bodyEl = back.querySelector("#pay-body");
+  if (ctx.store.isLocal || !ctx.signedIn) {
+    bodyEl.innerHTML = `<p><a href="/login/"><button type="button" class="primary">Create a free account to unlock</button></a></p><p class="muted small">Your sheets move into the account with you.</p>`;
+    return;
+  }
+  try { payCfg = payCfg || await ctx.api("/api/pay/config"); } catch (e) { bodyEl.innerHTML = `<p class="error">${esc(e.message)}</p>`; return; }
+  if (payCfg.pro) { bodyEl.innerHTML = `<p>You already have Sheets Pro. Reload the page to use it.</p>`; return; }
+  const inIndia = (() => { try { return (Intl.DateTimeFormat().resolvedOptions().timeZone || "").startsWith("Asia/Calcutta") || (Intl.DateTimeFormat().resolvedOptions().timeZone || "").startsWith("Asia/Kolkata"); } catch (e) { return true; } })();
+  const draw = (rail) => {
+    const can = payCfg.rails[rail];
+    if (rail === "inr") {
+      bodyEl.innerHTML = `<div class="sh-price"><strong>₹${payCfg.inr_price.toLocaleString("en-IN")} once</strong><span class="muted small">UPI, cards, netbanking · ${payCfg.cashfree_mode === "test" ? "test mode" : "secure checkout by Cashfree"}</span></div>
+        <label class="sh-phone">Mobile number <span class="muted small">(the payment page needs it)</span><input id="pay-phone" inputmode="tel" autocomplete="tel" maxlength="14" placeholder="98765 43210"></label>
+        <p class="row"><button type="button" class="primary" id="pay-go" ${can ? "" : "disabled"}>Unlock</button><button type="button" id="pay-no">Not now</button></p>
+        ${payCfg.rails.intl ? `<p class="small"><button type="button" class="link-btn" id="pay-switch">Paying from outside India? $${esc(payCfg.usd_price)}</button></p>` : ""}
+        ${can ? "" : `<p class="muted small">Payments in ₹ open soon.</p>`}<p class="error" id="pay-err"></p>`;
+    } else {
+      bodyEl.innerHTML = `<div class="sh-price"><strong>$${esc(payCfg.usd_price)} once</strong><span class="muted small">Cards and wallets · taxes handled by Dodo Payments</span></div>
+        <p class="row"><button type="button" class="primary" id="pay-go" ${can ? "" : "disabled"}>Unlock</button><button type="button" id="pay-no">Not now</button></p>
+        ${payCfg.rails.inr ? `<p class="small"><button type="button" class="link-btn" id="pay-switch">Paying from India? ₹${payCfg.inr_price.toLocaleString("en-IN")}</button></p>` : ""}
+        ${can ? "" : `<p class="muted small">International payments open soon.</p>`}<p class="error" id="pay-err"></p>`;
+    }
+    bodyEl.querySelector("#pay-no").onclick = back.close;
+    const sw = bodyEl.querySelector("#pay-switch"); if (sw) sw.onclick = () => draw(rail === "inr" ? "intl" : "inr");
+    bodyEl.querySelector("#pay-go").onclick = async (e) => {
+      const btn = e.currentTarget, err = bodyEl.querySelector("#pay-err");
+      btn.disabled = true; btn.textContent = "Opening checkout…"; err.textContent = "";
+      ctx.track && ctx.track("upgrade:want:sheets");
+      try {
+        flushAll();
+        const r = await ctx.api("/api/pay/checkout", { method: "POST", body: { sku: "sheets_pro", rail, phone: rail === "inr" ? bodyEl.querySelector("#pay-phone").value : "" } });
+        location.href = r.checkout_url; // Dodo's hosted checkout, or our Cashfree page (/pay/cashfree/…)
+      } catch (x) { err.textContent = x.message; btn.disabled = false; btn.textContent = "Unlock"; }
+    };
+  };
+  draw(inIndia || !payCfg.rails.intl ? (payCfg.rails.inr || !payCfg.rails.intl ? "inr" : "intl") : "intl");
+}
+function handleReturnFromPayment() {
+  const p = new URLSearchParams(location.search), pay = p.get("pay"), order = p.get("order");
+  if (!pay) return;
+  const clean = () => { const u = new URL(location.href); u.searchParams.delete("pay"); u.searchParams.delete("order"); history.replaceState(history.state, "", u.pathname + u.search + u.hash); };
+  if (pay === "paid") { clean(); setTimeout(() => notice("Sheets Pro unlocked. Thank you!"), 200); ctx.track && ctx.track("upgrade:paid:sheets"); return; }
+  clean();
+  notice("Checking your payment…");
+  let tries = 0;
+  const poll = async () => {
+    tries++;
+    try {
+      const r = await ctx.api("/api/pay/status?order_id=" + encodeURIComponent(order || ""));
+      if (r.pro) { location.reload(); return; }
+      if (r.status === "failed") { notice("The payment didn't go through. You haven't been charged."); return; }
+    } catch (e) { /* keep trying */ }
+    if (tries < 10) setTimeout(poll, 3000); else notice("Still waiting for the payment to confirm. Reload in a minute.");
+  };
+  setTimeout(poll, 1500);
+}
+
+// For tests and the demo.
+export const _internal = { parseCsv, rowsToCells, literal, isErr, displayValue, parseAddr };

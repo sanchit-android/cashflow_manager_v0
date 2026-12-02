@@ -1,0 +1,328 @@
+// A fast, virtualised spreadsheet grid: only the cells on screen exist in the DOM.
+//
+//   const g = mountGrid(host, { tab, calc, onChange, onSelect, onWidth, readOnly });
+//   g.setTab(tab)   g.refresh()   g.focus()   g.select("B4")   g.setRaw("B4", "=A1*2")   g.destroy()
+//
+// Keys: arrows / Tab / Enter move, Shift extends, type to replace, F2 or double-click edits, Delete clears,
+// Ctrl+C / Ctrl+X / Ctrl+V copy-cut-paste (works with Excel and Google Sheets), Ctrl+Z / Ctrl+Y undo-redo.
+import { addr, parseAddr, numToCol, isErr, shiftFormula, fromSerial } from "./formula.js";
+
+const ROW_H = 28, HEAD_H = 26, ROWHEAD_W = 46, DEF_W = 104, OVERSCAN = 4;
+const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const rawOf = (cell) => (cell && typeof cell === "object" ? cell.v : cell);
+const isMac = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform || "");
+
+export function displayValue(v, cell) {
+  if (v == null) return "";
+  if (isErr(v)) return v.code;
+  if (cell && typeof cell === "object" && cell.s) return "••••••";
+  const f = cell && typeof cell === "object" ? cell.f : null;
+  if (typeof v === "boolean") return v ? "TRUE" : "FALSE";
+  if (typeof v === "number") {
+    if (f === "inr") return (v < 0 ? "-₹" : "₹") + Math.abs(v).toLocaleString("en-IN", { maximumFractionDigits: 2 });
+    if (f === "usd") return (v < 0 ? "-$" : "$") + Math.abs(v).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    if (f === "pct") return (v * 100).toLocaleString("en-IN", { maximumFractionDigits: 2 }) + "%";
+    if (f === "date") { const d = fromSerial(v); return `${String(d.d).padStart(2, "0")} ${["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"][d.m - 1]} ${d.y}`; }
+    if (f === "num") return v.toLocaleString("en-IN", { maximumFractionDigits: 2 });
+    return Number.isInteger(v) ? String(v) : String(+v.toPrecision(10));
+  }
+  return String(v);
+}
+
+export function mountGrid(host, opts) {
+  let tab = opts.tab;
+  const calc = opts.calc;
+  host.innerHTML = `<div class="sg" tabindex="-1">
+    <div class="sg-scroll"><div class="sg-inner">
+      <div class="sg-body"></div><div class="sg-sel" hidden></div><div class="sg-cur" hidden></div>
+      <div class="sg-colhead"></div><div class="sg-rowhead"></div><div class="sg-corner"></div>
+      <input class="sg-edit" hidden spellcheck="false" autocomplete="off" aria-label="Edit cell">
+    </div></div>
+    <textarea class="sg-keys" aria-label="Spreadsheet: use arrow keys to move, type to edit" autocomplete="off" spellcheck="false"></textarea>
+  </div>`;
+  const root = host.querySelector(".sg"), scroll = root.querySelector(".sg-scroll"), inner = root.querySelector(".sg-inner");
+  const body = root.querySelector(".sg-body"), colhead = root.querySelector(".sg-colhead"), rowhead = root.querySelector(".sg-rowhead"), corner = root.querySelector(".sg-corner");
+  const selEl = root.querySelector(".sg-sel"), curEl = root.querySelector(".sg-cur"), edit = root.querySelector(".sg-edit"), keys = root.querySelector(".sg-keys");
+
+  const S = { cur: { c: 1, r: 1 }, anchor: { c: 1, r: 1 }, editing: false, editFromFormulaBar: false, rows: 200, cols: 26, colX: [0], raf: 0, undo: [], redo: [], revealed: new Map(), clip: null };
+
+  function measure() {
+    let maxR = 0, maxC = 0;
+    for (const a of Object.keys(tab.cells)) { const p = parseAddr(a); if (p) { if (p.r > maxR) maxR = p.r; if (p.c > maxC) maxC = p.c; } }
+    S.rows = Math.min(100000, Math.max(200, maxR + 100, S.cur.r + 50));
+    S.cols = Math.min(200, Math.max(26, maxC + 4, S.cur.c + 4));
+    S.colX = [0, 0];
+    for (let c = 1; c <= S.cols; c++) S.colX[c + 1] = S.colX[c] + width(c);
+    inner.style.width = ROWHEAD_W + S.colX[S.cols + 1] + "px";
+    inner.style.height = HEAD_H + S.rows * ROW_H + "px";
+  }
+  const width = (c) => (tab.widths && tab.widths[c]) || DEF_W;
+  const cellAt = (a) => tab.cells[a];
+  const x0 = (c) => ROWHEAD_W + S.colX[c];
+  const y0 = (r) => HEAD_H + (r - 1) * ROW_H;
+
+  function draw() {
+    S.raf = 0;
+    const st = scroll.scrollTop, sl = scroll.scrollLeft, vh = scroll.clientHeight, vw = scroll.clientWidth;
+    const r0 = Math.max(1, Math.floor(st / ROW_H) - OVERSCAN + 1), r1 = Math.min(S.rows, Math.ceil((st + vh) / ROW_H) + OVERSCAN);
+    let c0 = 1; while (c0 < S.cols && S.colX[c0 + 1] < sl) c0++;
+    let c1 = c0; while (c1 < S.cols && S.colX[c1] < sl + vw) c1++;
+    c0 = Math.max(1, c0 - 1); c1 = Math.min(S.cols, c1 + 1);
+    let h = "";
+    const now = Date.now();
+    for (let r = r0; r <= r1; r++) {
+      for (let c = c0; c <= c1; c++) {
+        const a = numToCol(c) + r, cell = cellAt(a);
+        if (cell == null || ((rawOf(cell) === "" || rawOf(cell) == null) && !(typeof cell === "object" && cell.s))) { h += `<div class="sg-c" style="left:${x0(c)}px;top:${y0(r)}px;width:${width(c)}px"></div>`; continue; }
+        let v = calc.value(tab.id, a), cls = "sg-c";
+        const secret = cell && typeof cell === "object" && cell.s;
+        const shown = secret && S.revealed.get(a) > now ? displayValue(v, { ...cell, s: 0 }) : displayValue(v, cell);
+        if (typeof v === "number") cls += " num";
+        if (isErr(v)) cls += " err";
+        if (secret) cls += " secret";
+        if (cell && typeof cell === "object" && cell.b) cls += " b";
+        h += `<div class="${cls}" style="left:${x0(c)}px;top:${y0(r)}px;width:${width(c)}px">${esc(shown)}</div>`;
+      }
+    }
+    body.innerHTML = h;
+    let ch = "";
+    for (let c = c0; c <= c1; c++) ch += `<div class="sg-h${c >= Math.min(S.cur.c, S.anchor.c) && c <= Math.max(S.cur.c, S.anchor.c) ? " on" : ""}" style="left:${x0(c)}px;width:${width(c)}px">${numToCol(c)}<span class="sg-rz" data-c="${c}"></span></div>`;
+    colhead.innerHTML = ch; colhead.style.transform = `translateY(${st}px)`;
+    let rh = "";
+    for (let r = r0; r <= r1; r++) rh += `<div class="sg-rh${r >= Math.min(S.cur.r, S.anchor.r) && r <= Math.max(S.cur.r, S.anchor.r) ? " on" : ""}" style="top:${y0(r)}px">${r}</div>`;
+    rowhead.innerHTML = rh; rowhead.style.transform = `translateX(${sl}px)`;
+    corner.style.transform = `translate(${sl}px,${st}px)`;
+    placeSelection();
+  }
+  const schedule = () => { if (!S.raf) S.raf = requestAnimationFrame(draw); };
+
+  function placeSelection() {
+    const { c, r } = S.cur;
+    curEl.hidden = false;
+    Object.assign(curEl.style, { left: x0(c) - 1 + "px", top: y0(r) - 1 + "px", width: width(c) + 1 + "px", height: ROW_H + 1 + "px" });
+    const ca = Math.min(c, S.anchor.c), cb = Math.max(c, S.anchor.c), ra = Math.min(r, S.anchor.r), rb = Math.max(r, S.anchor.r);
+    selEl.hidden = ca === cb && ra === rb;
+    if (!selEl.hidden) Object.assign(selEl.style, { left: x0(ca) + "px", top: y0(ra) + "px", width: S.colX[cb + 1] - S.colX[ca] + "px", height: (rb - ra + 1) * ROW_H + "px" });
+  }
+  function ensureVisible() {
+    const { c, r } = S.cur;
+    const top = y0(r) - HEAD_H, left = S.colX[c];
+    if (top < scroll.scrollTop) scroll.scrollTop = top;
+    else if (top + ROW_H > scroll.scrollTop + scroll.clientHeight - HEAD_H) scroll.scrollTop = top + ROW_H - scroll.clientHeight + HEAD_H + 2;
+    if (left < scroll.scrollLeft) scroll.scrollLeft = left;
+    else if (left + width(c) > scroll.scrollLeft + scroll.clientWidth - ROWHEAD_W) scroll.scrollLeft = left + width(c) - scroll.clientWidth + ROWHEAD_W + 2;
+  }
+  const curAddr = () => addr(S.cur.c, S.cur.r);
+  function notifySelect() {
+    const a = curAddr(), cell = cellAt(a);
+    opts.onSelect && opts.onSelect(a, rawOf(cell) ?? "", cell, rangeAddr());
+  }
+  function rangeAddr() {
+    const ca = Math.min(S.cur.c, S.anchor.c), cb = Math.max(S.cur.c, S.anchor.c), ra = Math.min(S.cur.r, S.anchor.r), rb = Math.max(S.cur.r, S.anchor.r);
+    return { ca, cb, ra, rb, label: ca === cb && ra === rb ? addr(ca, ra) : `${addr(ca, ra)}:${addr(cb, rb)}` };
+  }
+  function move(dc, dr, extend) {
+    if (S.editing) commit();
+    S.cur = { c: Math.max(1, Math.min(200, S.cur.c + dc)), r: Math.max(1, Math.min(100000, S.cur.r + dr)) };
+    if (!extend) S.anchor = { ...S.cur };
+    if (S.cur.r > S.rows - 20 || S.cur.c > S.cols - 2) measure();
+    ensureVisible(); schedule(); notifySelect();
+  }
+  function select(a, extendTo) {
+    const p = parseAddr(a); if (!p) return;
+    S.cur = p; if (!extendTo) S.anchor = { ...p };
+    measure(); ensureVisible(); schedule(); notifySelect();
+  }
+
+  // ---- edits ----
+  function apply(changes, record = true) {
+    // changes: [{ a, before, after }] where after is a cell value (string | object | undefined)
+    const real = changes.filter((x) => JSON.stringify(x.before ?? null) !== JSON.stringify(x.after ?? null));
+    if (!real.length) return;
+    for (const x of real) {
+      if (x.after == null || rawOf(x.after) === "" && !(typeof x.after === "object" && (x.after.f || x.after.s || x.after.b))) delete tab.cells[x.a];
+      else tab.cells[x.a] = x.after;
+      calc.changed(tab.id, x.a);
+    }
+    if (record) { S.undo.push(real); if (S.undo.length > 200) S.undo.shift(); S.redo = []; }
+    measure(); schedule(); notifySelect();
+    opts.onChange && opts.onChange(real);
+  }
+  const withRaw = (cell, raw) => (cell && typeof cell === "object" ? { ...cell, v: raw } : raw);
+  function setRaw(a, raw) { if (opts.readOnly) return; const before = cellAt(a); apply([{ a, before, after: withRaw(before, raw) }]); }
+  function startEdit(initial) {
+    if (opts.readOnly) return;
+    const a = curAddr(), cell = cellAt(a);
+    S.editing = true;
+    edit.hidden = false;
+    Object.assign(edit.style, { left: x0(S.cur.c) + "px", top: y0(S.cur.r) + "px", width: Math.max(width(S.cur.c), 160) + "px", height: ROW_H + "px" });
+    edit.value = initial != null ? initial : String(rawOf(cell) ?? "");
+    edit.focus();
+    const n = edit.value.length; edit.setSelectionRange(n, n);
+    opts.onEditing && opts.onEditing(edit.value);
+  }
+  function commit() {
+    if (!S.editing) return;
+    S.editing = false; edit.hidden = true;
+    setRaw(curAddr(), edit.value);
+    keys.focus({ preventScroll: true });
+  }
+  function cancel() { S.editing = false; edit.hidden = true; keys.focus({ preventScroll: true }); notifySelect(); }
+  function clearRange() {
+    const { ca, cb, ra, rb } = rangeAddr(), ch = [];
+    for (let r = ra; r <= rb; r++) for (let c = ca; c <= cb; c++) { const a = addr(c, r), before = cellAt(a); if (before != null) ch.push({ a, before, after: undefined }); }
+    apply(ch);
+  }
+  function undo(redo = false) {
+    const st = redo ? S.redo : S.undo, other = redo ? S.undo : S.redo;
+    const set = st.pop(); if (!set) return;
+    apply(set.map((x) => (redo ? x : { a: x.a, before: x.after, after: x.before })), false);
+    other.push(set);
+  }
+
+  // ---- clipboard ----
+  function copyText(cut) {
+    const { ca, cb, ra, rb } = rangeAddr();
+    const lines = [];
+    for (let r = ra; r <= rb; r++) { const row = []; for (let c = ca; c <= cb; c++) { const cell = cellAt(addr(c, r)); row.push(cell && typeof cell === "object" && cell.s ? "" : String(rawOf(cell) ?? "")); } lines.push(row.join("\t")); }
+    const text = lines.join("\n");
+    S.clip = { text, ca, ra, cut };
+    if (cut) setTimeout(clearRange, 0);
+    return text;
+  }
+  function paste(text) {
+    if (opts.readOnly) return;
+    const rows = text.replace(/\r/g, "").replace(/\n$/, "").split("\n").map((l) => l.split("\t"));
+    const own = S.clip && S.clip.text === text, ch = [];
+    rows.forEach((row, i) => row.forEach((raw, j) => {
+      const c = S.cur.c + j, r = S.cur.r + i; if (c > 200 || r > 100000) return;
+      const a = addr(c, r), before = cellAt(a);
+      const v = own && !S.clip.cut ? shiftFormula(raw, r - (S.clip.ra + i), c - (S.clip.ca + j)) : raw;
+      ch.push({ a, before, after: withRaw(before, v) });
+    }));
+    apply(ch);
+    S.anchor = { ...S.cur };
+    S.cur = { c: S.cur.c + (rows[0].length - 1), r: S.cur.r + rows.length - 1 };
+    schedule();
+  }
+
+  // ---- events ----
+  scroll.addEventListener("scroll", schedule, { passive: true });
+  const ro = typeof ResizeObserver !== "undefined" ? new ResizeObserver(schedule) : null;
+  ro && ro.observe(scroll);
+  function hit(e) {
+    const rect = inner.getBoundingClientRect();
+    const x = e.clientX - rect.left - ROWHEAD_W, y = e.clientY - rect.top - HEAD_H;
+    let c = 1; while (c < S.cols && S.colX[c + 1] <= x) c++;
+    return { c: Math.max(1, c), r: Math.max(1, Math.floor(y / ROW_H) + 1) };
+  }
+  let dragging = false;
+  inner.addEventListener("pointerdown", (e) => {
+    if (e.target === edit) return;
+    const rz = e.target.closest(".sg-rz");
+    if (rz) { startResize(e, +rz.dataset.c); return; }
+    if (e.target.closest(".sg-colhead") || e.target.closest(".sg-rowhead") || e.target.closest(".sg-corner")) {
+      const p = hit(e);
+      if (e.target.closest(".sg-colhead")) { S.anchor = { c: p.c, r: 1 }; S.cur = { c: p.c, r: Math.max(1, S.rows - 100) }; }
+      else if (e.target.closest(".sg-rowhead")) { S.anchor = { c: 1, r: p.r }; S.cur = { c: Math.max(1, S.cols - 4), r: p.r }; }
+      schedule(); notifySelect(); keys.focus({ preventScroll: true }); e.preventDefault(); return;
+    }
+    if (S.editing) commit();
+    const p = hit(e);
+    S.cur = p; if (!e.shiftKey) S.anchor = { ...p };
+    dragging = e.pointerType === "mouse";
+    schedule(); notifySelect();
+    keys.focus({ preventScroll: true });
+    e.preventDefault();
+  });
+  window.addEventListener("pointermove", onDrag);
+  window.addEventListener("pointerup", onUp);
+  function onDrag(e) { if (!dragging) return; const p = hit(e); if (p.c !== S.cur.c || p.r !== S.cur.r) { S.cur = p; schedule(); notifySelect(); } }
+  function onUp() { dragging = false; }
+  inner.addEventListener("dblclick", (e) => {
+    if (e.target.closest(".sg-colhead,.sg-rowhead")) return;
+    const a = curAddr(), cell = cellAt(a);
+    if (cell && typeof cell === "object" && cell.s) { S.revealed.set(a, Date.now() + 10000); schedule(); setTimeout(schedule, 10050); return; }
+    startEdit();
+  });
+  function startResize(e, c) {
+    e.preventDefault(); e.stopPropagation();
+    const startX = e.clientX, startW = width(c);
+    const mv = (ev) => { tab.widths = { ...(tab.widths || {}), [c]: Math.max(40, Math.min(600, startW + ev.clientX - startX)) }; measure(); schedule(); };
+    const up = () => { window.removeEventListener("pointermove", mv); window.removeEventListener("pointerup", up); opts.onWidth && opts.onWidth(c, width(c)); };
+    window.addEventListener("pointermove", mv); window.addEventListener("pointerup", up);
+  }
+  keys.addEventListener("keydown", (e) => {
+    const mod = isMac ? e.metaKey : e.ctrlKey;
+    if (mod && !e.altKey) {
+      const k = e.key.toLowerCase();
+      if (k === "z") { e.preventDefault(); undo(e.shiftKey); return; }
+      if (k === "y") { e.preventDefault(); undo(true); return; }
+      if (k === "a") { e.preventDefault(); S.anchor = { c: 1, r: 1 }; S.cur = { c: S.cols, r: S.rows }; schedule(); notifySelect(); return; }
+      if (k === "b") { e.preventDefault(); toggle("b"); return; }
+      if (k === "arrowdown" || k === "arrowup" || k === "arrowleft" || k === "arrowright") { e.preventDefault(); jump(k, e.shiftKey); return; }
+      return; // let copy / cut / paste events fire
+    }
+    switch (e.key) {
+      case "ArrowDown": e.preventDefault(); return move(0, 1, e.shiftKey);
+      case "ArrowUp": e.preventDefault(); return move(0, -1, e.shiftKey);
+      case "ArrowLeft": e.preventDefault(); return move(-1, 0, e.shiftKey);
+      case "ArrowRight": e.preventDefault(); return move(1, 0, e.shiftKey);
+      case "Tab": e.preventDefault(); return move(e.shiftKey ? -1 : 1, 0, false);
+      case "Enter": e.preventDefault(); return e.shiftKey ? move(0, -1) : startEdit();
+      case "F2": e.preventDefault(); return startEdit();
+      case "Delete": case "Backspace": e.preventDefault(); return clearRange();
+      case "PageDown": e.preventDefault(); return move(0, Math.floor(scroll.clientHeight / ROW_H), e.shiftKey);
+      case "PageUp": e.preventDefault(); return move(0, -Math.floor(scroll.clientHeight / ROW_H), e.shiftKey);
+      case "Home": e.preventDefault(); S.cur = { c: 1, r: S.cur.r }; if (!e.shiftKey) S.anchor = { ...S.cur }; ensureVisible(); schedule(); notifySelect(); return;
+    }
+    if (e.key.length === 1 && !e.altKey && !opts.readOnly) { e.preventDefault(); startEdit(e.key); }
+  });
+  function jump(k, extend) { // Ctrl+arrow: to the edge of the data
+    const dc = k === "arrowright" ? 1 : k === "arrowleft" ? -1 : 0, dr = k === "arrowdown" ? 1 : k === "arrowup" ? -1 : 0;
+    let { c, r } = S.cur; const filled = (cc, rr) => { const x = cellAt(addr(cc, rr)); return x != null && rawOf(x) !== ""; };
+    const start = filled(c, r);
+    for (let i = 0; i < 100000; i++) {
+      const nc = c + dc, nr = r + dr;
+      if (nc < 1 || nr < 1 || nc > S.cols || nr > S.rows) break;
+      if (start && !filled(nc, nr)) break;
+      c = nc; r = nr;
+      if (!start && filled(c, r)) break;
+    }
+    S.cur = { c, r }; if (!extend) S.anchor = { ...S.cur };
+    ensureVisible(); schedule(); notifySelect();
+  }
+  keys.addEventListener("copy", (e) => { e.preventDefault(); e.clipboardData.setData("text/plain", copyText(false)); });
+  keys.addEventListener("cut", (e) => { e.preventDefault(); if (!opts.readOnly) e.clipboardData.setData("text/plain", copyText(true)); });
+  keys.addEventListener("paste", (e) => { e.preventDefault(); paste(e.clipboardData.getData("text/plain")); });
+  edit.addEventListener("keydown", (e) => {
+    if (e.key === "Enter") { e.preventDefault(); commit(); move(0, e.shiftKey ? -1 : 1); }
+    else if (e.key === "Tab") { e.preventDefault(); commit(); move(e.shiftKey ? -1 : 1, 0); }
+    else if (e.key === "Escape") { e.preventDefault(); cancel(); }
+  });
+  edit.addEventListener("input", () => opts.onEditing && opts.onEditing(edit.value));
+  edit.addEventListener("blur", () => { if (S.editing) commit(); });
+
+  function toggle(prop, value) { // bold, secret, number format on the selection
+    const { ca, cb, ra, rb } = rangeAddr(), ch = [];
+    const first = cellAt(addr(ca, ra)), on = value !== undefined ? value : !(first && typeof first === "object" && first[prop]);
+    for (let r = ra; r <= rb; r++) for (let c = ca; c <= cb; c++) {
+      const a = addr(c, r), before = cellAt(a);
+      const base = before && typeof before === "object" ? { ...before } : { v: before ?? "" };
+      if (on === false || on === null || on === "") delete base[prop]; else base[prop] = on === true ? 1 : on;
+      const keep = base.f || base.s || base.b;
+      ch.push({ a, before, after: keep ? base : (base.v === "" ? undefined : base.v) });
+    }
+    apply(ch);
+  }
+
+  measure(); schedule();
+  return {
+    setTab(t) { tab = t; S.undo = []; S.redo = []; S.cur = { c: 1, r: 1 }; S.anchor = { c: 1, r: 1 }; scroll.scrollTop = 0; scroll.scrollLeft = 0; measure(); schedule(); notifySelect(); },
+    refresh() { measure(); schedule(); },
+    focus() { keys.focus({ preventScroll: true }); },
+    select, setRaw, toggle, undo, startEdit,
+    current: curAddr, range: rangeAddr,
+    destroy() { window.removeEventListener("pointermove", onDrag); window.removeEventListener("pointerup", onUp); ro && ro.disconnect(); host.innerHTML = ""; },
+  };
+}

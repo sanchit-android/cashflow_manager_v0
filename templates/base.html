@@ -1,5 +1,5 @@
 {% load static %}<!doctype html>
-<html lang="{{ page_lang|default:'en-IN' }}">
+<html lang="{{ page_lang|default:'en-IN' }}"{% block htmlattrs %}{% endblock %}>
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=resizes-content">
@@ -31,6 +31,7 @@
   <meta name="twitter:site" content="{{ X_HANDLE }}">
   <meta name="twitter:image" content="{{ SITE_URL }}{% static 'img/og-image.png' %}">
   <link rel="stylesheet" href="{% static 'css/app.css' %}">
+  {% block extracss %}{% endblock %}
   {% block theme %}{# Public pages keep the default light look; only the app applies the user's theme. #}{% endblock %}
   {% if jsonld %}<script type="application/ld+json">{{ jsonld }}</script>{% endif %}
 </head>

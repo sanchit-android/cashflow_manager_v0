@@ -130,7 +130,8 @@ def _sign_in(request, user, event="login:google"):
     from .monitor import log_event
     login(request, user, backend="django.contrib.auth.backends.ModelBackend")
     log_event(user.id, event)
-    return redirect("/app")
+    from .config_store import app_path
+    return redirect(app_path())
 
 
 @require_http_methods(["GET", "POST"])

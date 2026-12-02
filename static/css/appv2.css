@@ -1,0 +1,109 @@
+/* PlannedOut v2 ("calm money"): one warm look, loaded only on /appv2 after app.css.
+   Same screens and data as /app; this file changes how they feel. See the calm-direction doc in the project.
+   Fonts: a rounded system font stack. To use Nunito + Caveat exactly as in the mockups, add the .woff2 files to
+   static/fonts/ and uncomment the @font-face rules at the bottom (the CSP only allows our own fonts). */
+
+[data-theme="calm"] {
+  --bg: #F6F0E7; --surface: #FFFBF5; --surface-2: #EFE5D8; --surface-solid: #FFFBF5; --text: #4A3B32; --muted: #6E5D52;
+  --border: #E6DACB; --accent: #6B4F3F; --accent-text: #FFFBF5; --cta: #6B4F3F; --cta-text: #FFFBF5;
+  --good: #4F6B3F; --bad: #A0472E; --warn-bg: #F5E6B8;
+  --grid-head: #F3EBE0; --grid-sel: #FBF1E4; --grid-active: #6B4F3F; --grid-line: #EFE5D8; --grid-head-text: #75645A;
+  --series-1: #C9A78F; --series-2: #9DB08C; --series-3: #E7C97A; --series-4: #A9C4D4;
+  --font: "Nunito", "Quicksand", ui-rounded, "SF Pro Rounded", "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif;
+  --num: var(--font); --grid-font: var(--font); --radius: 16px;
+  --hand: "Caveat", "Segoe Print", "Bradley Hand", "Chalkboard SE", cursive;
+  --peach: #F6D9C8; --sage: #DCE5D0; --butter: #F5E6B8; --lavender: #E3DBF0; --sky: #D6E6EE;
+  --lift: 0 2px 0 rgba(107, 79, 63, .07), 0 10px 24px rgba(107, 79, 63, .07);
+  color-scheme: light;
+}
+/* Evening: the same palette after dark, following the phone/computer setting. Not a choice users have to make. */
+@media (prefers-color-scheme: dark) {
+  [data-theme="calm"] {
+    --bg: #1F1A16; --surface: #2A231E; --surface-2: #342B25; --surface-solid: #2A231E; --text: #F3E9DD; --muted: #CBB9A8;
+    --border: #43372F; --accent: #E7B98F; --accent-text: #1F1A16; --cta: #E7B98F; --cta-text: #1F1A16;
+    --good: #A9C98F; --bad: #F0A487; --warn-bg: #3D3324;
+    --grid-head: #2E2621; --grid-sel: #3A2F27; --grid-active: #E7B98F; --grid-line: #3A2F28; --grid-head-text: #CBB9A8;
+    --peach: #4A342A; --sage: #33402C; --butter: #4A3F25; --lavender: #3A3247; --sky: #2A3B44;
+    --lift: 0 2px 0 rgba(0, 0, 0, .2), 0 10px 24px rgba(0, 0, 0, .25);
+    color-scheme: dark;
+  }
+}
+
+[data-ui="v2"] body { letter-spacing: .005em; }
+[data-ui="v2"] header.top { background: var(--bg); border-bottom-color: var(--border); }
+[data-ui="v2"] header.top .brand .tld { color: var(--muted); }
+
+/* tabs as soft pills */
+[data-ui="v2"] nav.tabs::before { background: var(--accent); border-radius: 999px; }
+[data-ui="v2"] nav.tabs button { border-radius: 999px; padding: 7px 16px; font-weight: 700; color: var(--text); }
+[data-ui="v2"] nav.tabs.ready button.on, [data-ui="v2"] nav.tabs button.on { color: var(--accent-text); }
+[data-ui="v2"] nav.tabs:not(.ready) button.on { background: var(--accent); }
+
+/* surfaces: cards rest on paper, no hard borders */
+[data-ui="v2"] .card { border: 0; border-radius: 22px; box-shadow: var(--lift); }
+[data-ui="v2"] button { border-radius: 999px; }
+[data-ui="v2"] button.primary { box-shadow: 0 3px 0 color-mix(in srgb, var(--accent) 70%, #000); font-weight: 800; }
+[data-ui="v2"] input, [data-ui="v2"] select, [data-ui="v2"] textarea { border-radius: 14px; }
+[data-ui="v2"] .seg { border-radius: 999px; border: 0; background: var(--surface-2); padding: 3px; }
+[data-ui="v2"] .seg button { border-radius: 999px; background: transparent; border: 0 !important; }
+[data-ui="v2"] .seg button.on { background: var(--surface); color: var(--text); font-weight: 800; box-shadow: var(--lift); }
+
+/* Home hero: one sentence, one number */
+[data-ui="v2"] .hero-grid { gap: 16px; grid-template-columns: 1.62fr 1fr; }
+[data-ui="v2"] .hero-grid > .card { border-radius: 24px !important; border: 0 !important; }
+[data-ui="v2"] .hero-grid > .hero-r, [data-ui="v2"] .hero-grid > .todo-card { background: var(--surface); }
+[data-ui="v2"] .verdict .big { font-weight: 800; font-size: 44px; letter-spacing: -.02em; line-height: 1.05; margin: 4px 0; }
+[data-ui="v2"] .verdict .big.bad { color: var(--bad); }
+[data-ui="v2"] .verdict .big.good { color: var(--text); }
+[data-ui="v2"] .hero-badge { font-weight: 700; padding: 3px 12px; }
+[data-ui="v2"] .hero-badge.good { background: var(--sage); color: var(--good); }
+[data-ui="v2"] .hero-badge.neutral { background: var(--butter); color: var(--text); }
+[data-ui="v2"] .hero-badge.bad { background: var(--peach); color: var(--bad); }
+[data-ui="v2"] .hero-prog { border-radius: 8px; }
+[data-ui="v2"] .io-bar { border-radius: 8px; }
+[data-ui="v2"] .io-bar .in { background: var(--series-3); }
+[data-ui="v2"] .io-bar .out { background: var(--series-1); }
+
+/* the v2 additions on Home */
+.v2-top { display: flex; flex-direction: column; gap: 10px; margin: 4px 0 14px; }
+.v2-hello { margin: 0; font-size: 20px; font-weight: 800; display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
+.v2-note { font-family: var(--hand); font-weight: 600; font-size: 21px; background: var(--butter); color: var(--text); padding: 1px 12px 3px; border-radius: 6px; transform: rotate(2.5deg); box-shadow: 0 2px 6px rgba(107, 79, 63, .12); }
+.v2-pills { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.v2-pl { font-size: 13px; font-weight: 800; margin-right: 2px; }
+.v2-pl + .v2-pill { margin-left: 0; }
+.v2-pill ~ .v2-pl { margin-left: 12px; }
+.v2-pill { display: inline-flex; gap: 6px; align-items: center; padding: 6px 12px; border-radius: 999px; font-size: 13px; font-weight: 600; }
+.v2-pill .num { font-weight: 400; color: var(--muted); font-variant-numeric: tabular-nums; }
+.v2-pill.done { background: var(--peach); }
+.v2-pill.done:nth-of-type(3n+2) { background: var(--butter); }
+.v2-pill.done:nth-of-type(3n) { background: var(--sky); }
+.v2-pill.due { border: 1.5px dashed var(--border); background: transparent; }
+.v2-feel h2 { margin: 0 0 4px; font-size: 20px; }
+.v2-feel-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 10px; margin: 12px 0; }
+.v2-feel-grid button { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; text-align: left; padding: 12px 16px; border-radius: 18px; border: 2px solid transparent; background: var(--surface-2); }
+.v2-feel-grid button.on { border-color: var(--accent); background: var(--surface); box-shadow: var(--lift); }
+.v2-feel-grid button:nth-child(1) { background: var(--peach); } .v2-feel-grid button:nth-child(2) { background: var(--butter); }
+.v2-feel-grid button:nth-child(3) { background: var(--sky); } .v2-feel-grid button:nth-child(4) { background: var(--sage); }
+.v2-feel-grid button:nth-child(5) { background: var(--lavender); }
+.v2-feel-grid button.on { outline: 2px solid var(--accent); outline-offset: 0; }
+
+/* Notebook (ledger) feel */
+[data-ui="v2"] #txcard { border-radius: 24px; }
+[data-ui="v2"] .acct-bar button { border-radius: 999px; }
+
+/* Settings: v2 has one look, so the theme picker is hidden (the v1 choice stays saved for /app). */
+[data-ui="v2"] [data-look] { display: none; }
+
+/* phone */
+[data-ui="v2"] #bottomnav { background: var(--surface); border-top: 1px solid var(--border); }
+@media (max-width: 760px) {
+  [data-ui="v2"] .hero-grid { grid-template-columns: 1fr; }
+  [data-ui="v2"] .verdict .big { font-size: 38px; }
+  .v2-hello { font-size: 18px; }
+}
+@media (prefers-reduced-motion: reduce) { .v2-note { transform: none; } }
+
+/* Optional exact fonts (add the files first):
+@font-face { font-family: "Nunito"; src: url("../fonts/nunito-variable.woff2") format("woff2"); font-weight: 400 900; font-display: swap; }
+@font-face { font-family: "Caveat"; src: url("../fonts/caveat-variable.woff2") format("woff2"); font-weight: 400 700; font-display: swap; }
+*/

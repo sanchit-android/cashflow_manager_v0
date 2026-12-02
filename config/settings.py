@@ -63,6 +63,7 @@ TEMPLATES = [{
         "django.template.context_processors.request",
         "django.contrib.auth.context_processors.auth",
         "core.context_processors.js_dir",
+        "core.context_processors.app_url",
         "core.context_processors.site",
     ]},
 }]
@@ -129,4 +130,5 @@ LOGIN_CODES_PER_HOUR = 5
 
 # Encrypted record limits
 RECORD_MAX_BYTES = 64 * 1024
+SHEET_RECORD_MAX_BYTES = 2 * 1024 * 1024  # one Sheets tab (encrypted)
 RECORD_BATCH_MAX = 500
