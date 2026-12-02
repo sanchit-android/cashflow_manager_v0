@@ -218,7 +218,7 @@
   .v2-pl2 { margin-left: 0; }
 }
 
-/* Optional exact fonts (add the files first):
-@font-face { font-family: "Nunito"; src: url("../fonts/nunito-variable.woff2") format("woff2"); font-weight: 400 900; font-display: swap; }
-@font-face { font-family: "Caveat"; src: url("../fonts/caveat-variable.woff2") format("woff2"); font-weight: 400 700; font-display: swap; }
-*/
+/* Optional exact fonts: add nunito-variable.woff2 and caveat-variable.woff2 to static/fonts/, then add
+   @font-face rules for "Nunito" (weight 400 900) and "Caveat" (weight 400 700) pointing at ../fonts/<file>.
+   Never keep a url() here, even commented out: collectstatic's manifest storage scans comments and fails
+   the deploy when the file is missing. */
