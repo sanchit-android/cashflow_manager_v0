@@ -1,7 +1,7 @@
 /* PlannedOut v2 ("calm money"): one warm look, loaded only on /appv2 after app.css.
    Same screens and data as /app; this file changes how they feel. See the calm-direction doc in the project.
    Fonts: a rounded system font stack. To use Nunito + Caveat exactly as in the mockups, add the .woff2 files to
-   static/fonts/ and uncomment the @font-face rules at the bottom (the CSP only allows our own fonts). */
+   static/fonts/ and add the @font-face rules described at the bottom (the CSP only allows our own fonts). */
 
 [data-theme="calm"] {
   --bg: #F6F0E7; --surface: #FFFBF5; --surface-2: #EFE5D8; --surface-solid: #FFFBF5; --text: #4A3B32; --muted: #6E5D52;
@@ -103,7 +103,7 @@
 }
 @media (prefers-reduced-motion: reduce) { .v2-note { transform: none; } }
 
-/* Optional exact fonts (add the files first):
-@font-face { font-family: "Nunito"; src: url("../fonts/nunito-variable.woff2") format("woff2"); font-weight: 400 900; font-display: swap; }
-@font-face { font-family: "Caveat"; src: url("../fonts/caveat-variable.woff2") format("woff2"); font-weight: 400 700; font-display: swap; }
-*/
+/* Optional exact fonts: add nunito-variable.woff2 and caveat-variable.woff2 to static/fonts/, then add
+   @font-face rules for "Nunito" (weight 400 900) and "Caveat" (weight 400 700) pointing at ../fonts/<file>.
+   Don't keep a url() here even commented out: collectstatic's manifest storage scans comments and fails
+   the deploy when the file is missing. */
