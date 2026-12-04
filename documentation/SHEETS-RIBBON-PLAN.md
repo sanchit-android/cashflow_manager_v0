@@ -1,0 +1,309 @@
+# Sheets: Excel-style ribbon plan and status
+
+Last updated: 4 Dec 2026. Parent tracker: [SHEETS-V2-PAYMENTS.md](SHEETS-V2-PAYMENTS.md) §2.1.
+
+**Goal.** People won't move off Excel if our editor looks like a different product. Replace the single flat toolbar (`static/js/sheets/index.js`, `#sh-toolbar`) with an Excel-style **ribbon**: tab strip, grouped icon buttons with labels, group captions, dropdowns. Every Excel tab, group and button is **shown**; anything not built yet is **disabled** (greyed, tooltip "Coming soon"), so the layout feels familiar from day one and fills in over time.
+
+**Focus.** The **Home**, **Data** and **View** tabs (the three in the reference screenshots) come first. Other tabs are drawn but disabled until at least one button inside them works.
+
+## Rules for every prompt that works on this plan
+
+1. **Disable rules.** A tab with zero working buttons is disabled (visible, not clickable). A group with zero working buttons is drawn greyed. A single unbuilt button is greyed with `aria-disabled="true"` and title `"<Name> — coming soon"`. Never hide.
+2. **Ribbon is data-driven.** One config (`static/js/sheets/ribbon.js`) lists tabs → groups → buttons with `{id, label, icon, kind: button|split|menu|toggle|select, enabled, run}`. Turning a feature on = set `enabled: true` + add its handler. No hand-written HTML per button.
+3. **Icons:** inline SVG sprite, single colour (`currentColor`), 20 px large / 16 px small, our own drawings in an Excel-like style (not copied Microsoft/WPS art). Fits v2 "calm money" tokens.
+4. **Track each new feature** with `ctx.track("sheets:<id>")` and add it to the admin stats card (standing rule).
+5. **Storage:** any new cell/tab property goes in the encrypted tab record (as `freeze` / `filter` do now). Secret cells must never leak their value through a new feature (find, validation lists, duplicates, etc.).
+6. **Update the status here** in the same prompt that changes the code. Add an engine test in `tests/sheets.test.mjs` where logic is testable.
+7. Not copied: WPS-only tabs **Premium**, **Et ToolBox**, **WPS AI** and the cloud "Share/Not uploaded" bits. Our equivalents: lock badge, Saved ✓, Make secret (kept in Home).
+
+**Status key**
+| Mark | Meaning |
+|---|---|
+| ✅ | Built and verified (test or browser check) |
+| 🧪 | Built; not verified |
+| 🟡 | Partly built |
+| ⬜ | Not started — shown **disabled** in the ribbon |
+| ⏸ | Deferred on purpose — shown **disabled** |
+| ❌ | Not planned — omitted or permanently disabled |
+
+**"Exists today"** in the notes means code already exists in the old toolbar and just needs to move into the ribbon.
+
+---
+
+## Phase overview
+
+| Phase | Scope | Status |
+|---|---|---|
+| P0 | Ribbon shell: tab strip, groups, config, icons, disabled states, collapse, mobile | ⬜ |
+| P1 | Move everything that exists today into Home / Data / View | ⬜ |
+| P2 | Home tab: font, alignment, number, cells, editing groups | ⬜ |
+| P3 | Data tab: filter/sort upgrades, duplicates, validation, text-to-columns, group | ⬜ |
+| P4 | View tab: show/hide, zoom, freeze, highlight row & column | ⬜ |
+| P5 | Home advanced: conditional formatting, cell styles, table styles, format painter | ⬜ |
+| P6 | Other tabs come alive: File, Insert, Formulas, Review, Page Layout | ⬜ |
+| P7 | Deferred: charts, pivots, macros, collaboration | ⏸ |
+
+---
+
+## P0 — Ribbon shell
+
+| # | Item | Status | Notes |
+|---|---|---|---|
+| 0.1 | Tab strip: File · Home · Insert · Page Layout · Formulas · Data · Review · View · Tools | ⬜ | Home selected by default; remember last tab per user (localStorage). |
+| 0.2 | Ribbon config + renderer (`ribbon.js`) | ⬜ | Rule 2. |
+| 0.3 | Group layout with caption under each group and vertical dividers | ⬜ | Large button (icon over label) and small rows (icon + label, 2–3 stacked), like Excel. |
+| 0.4 | Control kinds: button, split button (main + ▾), dropdown menu, toggle, select (font/size/number format), checkbox | ⬜ | Reuse `.sh-menu` close-on-outside-click logic. |
+| 0.5 | Disabled states for tab / group / button + "coming soon" tooltip | ⬜ | Rule 1. |
+| 0.6 | Quick access row (left of tabs): Save state, Undo, Redo, Print | ⬜ | Undo/Redo exist today. Print enabled in P6. |
+| 0.7 | Collapse/expand ribbon (double-click a tab, Ctrl+F1) | ⬜ | |
+| 0.8 | Toggle states reflect the active cell (Bold lit when cell is bold, etc.) | ⬜ | Update on selection change. |
+| 0.9 | Keyboard: Alt key tips | ⏸ | Nice to have later. |
+| 0.10 | Mobile (< 768 px): ribbon scrolls horizontally; tab strip stays | ⬜ | |
+| 0.11 | Keep header row (← All workbooks, title, Saved ✓, E2E badge, Export) above ribbon | ⬜ | Export moves into File in P6; keep both until then. |
+| 0.12 | Formula bar and name box unchanged; hide/show from View | ⬜ | |
+
+---
+
+## P1 — Move existing features into the ribbon
+
+| Feature (exists today) | New home | Status |
+|---|---|---|
+| Undo / Redo | Quick access row | ⬜ |
+| Bold, Italic | Home › Font | ⬜ |
+| ₹, $, %, 1,000, Date, Plain | Home › Number (select + buttons) | ⬜ |
+| Make secret | Home › own group "Privacy" (after Editing) | ⬜ |
+| Sort ▾ (A→Z, Z→A) | Home › Editing and Data › Sort & Filter | ⬜ |
+| Filter | Home › Editing and Data › Sort & Filter | ⬜ |
+| Freeze ▾ | Home › Cells-area "Freeze Panes" and View › Window | ⬜ |
+| fx list | Formulas › Function Library › "Insert Function" (enables Formulas tab) | ⬜ |
+| Export ▾ | File › Export (keep header button too) | ⬜ |
+
+After P1 enabled tabs = Home, Formulas, Data, View, File.
+
+---
+
+## P2 — Home tab (primary)
+
+### Clipboard
+| Button | Status | Notes |
+|---|---|---|
+| Paste ▾ (Paste, Values only, Formulas only, Formats only, Transpose) | ⬜ | Ctrl+V paste exists; menu variants new. |
+| Cut | ⬜ | Ctrl+X exists; needs button. |
+| Copy | ⬜ | Ctrl+C exists; needs button. |
+| Format Painter | ⬜ | P5. |
+
+### Font
+| Button | Status | Notes |
+|---|---|---|
+| Font family select | ⬜ | Small curated list (Nunito, Arial, Calibri-like, Mono). |
+| Font size select, A+ / A− | ⬜ | |
+| Bold | 🧪 | Exists. |
+| Italic | 🧪 | Exists (`cell.i`). |
+| Underline ▾ | ⬜ | `cell.u`, Ctrl+U. |
+| Strikethrough | ⬜ | `cell.s`, Ctrl+5. |
+| Borders ▾ (all, outside, bottom, top, none) | ⬜ | Draw on canvas. |
+| Fill colour ▾ | ⬜ | Palette of v2 pastels + "no fill". |
+| Font colour ▾ | ⬜ | |
+| Clear ▾ (all, formats, contents) | ⬜ | Delete key clears contents today. |
+
+### Alignment
+| Button | Status | Notes |
+|---|---|---|
+| Top / Middle / Bottom align | ⬜ | |
+| Left / Centre / Right / Justify | ⬜ | Default stays numbers-right, text-left. |
+| Increase / Decrease indent | ⬜ | |
+| Orientation ▾ | ⏸ | Rotated text is rare in finance sheets. |
+| Wrap Text | ⬜ | Auto row height. |
+| Merge ▾ (merge & centre, merge across, unmerge) | ⬜ | Needs merged-range model in grid + formula refs. |
+
+### Number
+| Button | Status | Notes |
+|---|---|---|
+| Format select (General, Number, Currency ₹/$, Accounting, Date, Time, Percent, Text) | ⬜ | Replaces ₹/$/Date/Plain buttons. |
+| Currency ▾, %, Thousands (1,000) | 🧪 | Exist as separate buttons. |
+| Increase / Decrease decimals | ⬜ | |
+| Format Conversion ▾ (text→number, number→text) | ⬜ | Useful after paste from bank statements. |
+
+### Cells / Rows and Columns
+| Button | Status | Notes |
+|---|---|---|
+| Insert row / column (above, left) | ⬜ | Must shift formula references. |
+| Delete row / column | ⬜ | Same; `#REF!` for deleted refs. |
+| Row height / column width (dialog), AutoFit | ⬜ | Drag-resize column exists. Row resize new. |
+| Hide / unhide rows and columns | ⬜ | Reuse filter's hidden-row rendering. |
+| Sheets ▾ (insert, rename, delete, move, hide, tab colour) | 🟡 | Same actions as the tab right-click menu; see "Tab management" below. |
+
+### Tab management (right-click on a tab + Home › Sheets ▾)
+Today: right-click or double-click a tab opens a small menu (`tabMenu()` in `index.js`).
+
+| Action | Status | Notes |
+|---|---|---|
+| Right-click menu on tab | 🧪 | Exists. Restyle to match the ribbon menus; add keyboard (Shift+F10 / menu key). |
+| Rename | 🧪 | Exists (browser `prompt`). Upgrade to inline rename on double-click; double-click currently opens the menu. Block duplicate names (done) and characters Excel forbids (`\ / ? * [ ] :`) ⬜. |
+| Delete (with warning) | 🧪 | Exists (`confirm`, can't delete the last tab). Upgrade to v2 dialog naming any formulas in other tabs that point to it (they will show `#REF!`). |
+| Duplicate | 🧪 | Exists (Pro). Copies cells and widths only; also copy `freeze`, `filter`, colour ⬜. |
+| Reorder: Move left / right | 🧪 | Exists in menu. |
+| Reorder: drag and drop | ⬜ | Drag a tab along the tab bar; drop indicator. |
+| Insert tab (also before/after this one) | 🟡 | ＋ button adds at the end; "Insert" in the menu ⬜. |
+| Tab colour ▾ | ⬜ | v2 pastel palette + "No colour". Stored as `color` in the tab record; coloured underline/fill on the tab. |
+| Hide tab | ⬜ | `hidden: true` in tab record. Can't hide the last visible tab. Formulas still read hidden tabs. |
+| Unhide… (list of hidden tabs) | ⬜ | Shown in the menu only when some tab is hidden. |
+| Move or copy to another workbook | ⏸ | |
+| Protect tab | ⬜ | Same as Review › Protect Sheet. |
+| Select all tabs / group-edit | ❌ | |
+| Tab list button (◀ ▶ / "all tabs" menu when tabs overflow) | ⬜ | |
+
+### Styles
+| Button | Status | Notes |
+|---|---|---|
+| Conditional Formatting ▾ | ⬜ | P5. |
+| Table Styles ▾ | ⬜ | P5. |
+| Cell Styles ▾ (Good, Bad, Neutral, Heading, Total, Input) | ⬜ | P5. |
+
+### Editing
+| Button | Status | Notes |
+|---|---|---|
+| Fill ▾ (down, right, series) + drag fill handle | ⬜ | Ctrl+D / Ctrl+R; series for dates and months is high-value. |
+| AutoSum ▾ (Sum, Average, Count, Max, Min) | ⬜ | Inserts `=SUM(...)` over the detected range. |
+| Sort ▾ | 🟡 | A→Z / Z→A exist. Custom sort (multi-level) in P3. |
+| Filter ▾ | 🧪 | Exists. |
+| Freeze Panes ▾ | 🧪 | Exists. |
+| Find ▾ (Find, Replace, Go To) | ⬜ | Ctrl+F / Ctrl+H. Skip secret cells' values. |
+
+### Privacy (ours, not in Excel)
+| Button | Status | Notes |
+|---|---|---|
+| Make secret | 🧪 | Exists. |
+
+---
+
+## P3 — Data tab (primary)
+
+| Group › Button | Status | Notes |
+|---|---|---|
+| PivotTable | ⏸ | Shown disabled. P7. |
+| Sort & Filter › Filter ▾ | 🧪 | Exists. Add "number filters" (>, <, between) and "text contains" ⬜. |
+| Sort & Filter › Show All (clear all filters) | ⬜ | Easy: clear `filter`. |
+| Sort & Filter › Reapply | ⬜ | Re-hides rows edited since filter applied. |
+| Sort & Filter › Sort ▾ → Custom Sort (multi-column, header toggle) | ⬜ | Extends `sort.js`. |
+| Highlight Duplicates ▾ | ⬜ | Temporary highlight; ignores secret cells. |
+| Manage Duplicates ▾ (remove duplicates) | ⬜ | |
+| Text to Columns ▾ (delimiter, fixed width) | ⬜ | Bank-statement pasting. |
+| Validation ▾ (list, number range, date, custom; error message) | ⬜ | Stored per range in tab record. P5 if heavy. |
+| Insert Drop-Down List | ⬜ | Shortcut to list validation; dropdown arrow in cell. |
+| Fill ▾ | ⬜ | Same handler as Home › Fill. |
+| Consolidate | ⏸ | |
+| Subtotal | ⬜ | Inserts SUBTOTAL rows by group; needs `SUBTOTAL()` function. |
+| Group / Ungroup rows & columns, Show / Hide Detail | ⬜ | Outline levels; after hide rows works. |
+| Get Data / Refresh All / Edit Links | ❌ | No external data in an E2E app. Permanently disabled. |
+| What-If Analysis (Goal Seek) | ⬜ | Goal Seek is useful for EMI/loan sheets. Scenario/Data table ⏸. |
+| AI Data Analysis | ❌ | Not in scope (no plaintext leaves the device). |
+
+---
+
+## P4 — View tab (primary)
+
+| Group › Control | Status | Notes |
+|---|---|---|
+| Workbook Views › Normal | ⬜ | Selected, always on. |
+| Page Break Preview, Page Layout | ⏸ | Arrive with printing (P6). |
+| Eye Protection Mode | ⬜ | Warm tint over grid; cheap win. |
+| Highlight Row & Column ▾ | ⬜ | Tint active row + column. |
+| Full Screen | ⬜ | Fullscreen API; Esc exits. |
+| Customize Views | ⏸ | |
+| Show › Formula Bar ☑ | ⬜ | Per-user setting. |
+| Show › Headings ☑ | ⬜ | Row numbers / column letters. |
+| Show › Gridlines ☑ | ⬜ | |
+| Show › Task Pane ☑ | ❌ | No task pane. Omit. |
+| Zoom › Zoom (dialog/slider), 100% | ⬜ | Scale canvas; Ctrl+wheel. Save per tab. |
+| Zoom to Selection | ⬜ | |
+| Window › Freeze Panes ▾ | 🧪 | Exists. |
+| Window › Split Window | ⏸ | |
+| Window › New Window, Arrange All, View Side by Side, Synchronous Scrolling, Reset Window Position | ❌ | Browser tabs cover this. Permanently disabled. |
+
+---
+
+## P5 — Home advanced
+
+| Item | Status | Notes |
+|---|---|---|
+| Format Painter (single click / double click sticky) | ⬜ | |
+| Conditional Formatting: highlight rules (>, <, between, equal, text contains, duplicates) | ⬜ | Rules per range in tab record. |
+| Conditional Formatting: data bars, colour scales | ⬜ | |
+| Conditional Formatting: manage / clear rules | ⬜ | |
+| Cell Styles presets | ⬜ | |
+| Table Styles (banded rows, header style, convert range to table) | ⬜ | |
+
+---
+
+## P6 — Other tabs
+
+### File (enabled after P1)
+| Item | Status | Notes |
+|---|---|---|
+| New workbook, Open (All workbooks) | 🧪 | Exist in workbooks list. |
+| Rename, Delete workbook | 🧪 | Exist. |
+| Make a copy | ⬜ | |
+| Import (.xlsx, .csv) | 🧪 | See SHEETS-V2-PAYMENTS §2.5. |
+| Export ▾ (.xlsx, .csv, PDF) | 🟡 | xlsx/csv exist; PDF ⬜. |
+| Print / Print preview | ⬜ | Print CSS of used range. |
+| Version history | ⏸ | |
+
+### Insert
+| Item | Status | Notes |
+|---|---|---|
+| Insert rows/columns/cells | ⬜ | Same as Home › Cells. |
+| PivotTable | ⏸ | |
+| Chart (column, line, pie) | ⏸ | P7. |
+| Picture, Shapes, Text box | ❌ | |
+| Hyperlink | ⬜ | `=HYPERLINK()` + Ctrl+K. |
+| Comment / Note | ⬜ | Same as Review › New Note. |
+| Symbol (₹, €, ✓) | ⬜ | |
+| Checkbox in cell | ⬜ | Good for to-do / bill-paid columns. |
+| Drop-down list | ⬜ | Same as Data › Insert Drop-Down List. |
+
+### Page Layout
+| Item | Status | Notes |
+|---|---|---|
+| Margins, Orientation, Size, Print Area, Print Titles, Scale to Fit | ⏸ | Arrive with printing. |
+| Themes, Background | ❌ | |
+| Gridlines/Headings view & print | ⬜ | Shares View › Show. |
+
+### Formulas (enabled after P1)
+| Item | Status | Notes |
+|---|---|---|
+| Insert Function (fx list) | 🧪 | Exists. Add search + argument help ⬜. |
+| AutoSum ▾ | ⬜ | Same as Home. |
+| Function Library category menus (Financial, Logical, Text, Date & Time, Lookup, Math, More) | ⬜ | Built from `formula.js` function list. |
+| Name Manager / Define Name | ⬜ | Named ranges (parent tracker §2.1). |
+| Trace Precedents / Dependents, Remove Arrows | ⬜ | Dependency graph already exists in engine. |
+| Show Formulas (Ctrl+`) | ⬜ | |
+| Error Checking | ⬜ | |
+| Evaluate Formula | ⏸ | |
+| Calculation Options (auto/manual), Calculate Now | ❌ | Always auto. |
+
+### Review
+| Item | Status | Notes |
+|---|---|---|
+| Spelling | ❌ | Browser spellcheck. |
+| New / Delete / Show Notes | ⬜ | Encrypted like cells. |
+| Protect Sheet / Protect Workbook (lock cells from edits) | ⬜ | Local lock, not security; secrets cover security. |
+| Track Changes, Share Workbook | ⏸ | With family sharing (parent §2.4). |
+
+### Tools
+| Item | Status | Notes |
+|---|---|---|
+| Whole tab | ⏸ | Disabled. Candidate home for our own tools later (EMI calculator, statement import). |
+
+---
+
+## P7 — Deferred (shown disabled)
+
+Charts, PivotTables, Consolidate, Split Window, Page Break Preview, Version history, Track Changes, Scenario Manager / Data Table, Alt key tips. Macros/VBA ❌ (not planned).
+
+---
+
+## Change log
+| Date | Change |
+|---|---|
+| 4 Dec 2026 | Plan created from Excel/WPS reference screenshots (Home, Data, View). |

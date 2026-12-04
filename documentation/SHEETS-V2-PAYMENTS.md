@@ -54,8 +54,12 @@ On 4 Dec the statuses below were checked against the code: `static/js/sheets/*`,
 ## 2. Master tracker
 
 ### 2.1 Sheets: engine and editor
+
+The editor's Excel-style ribbon (toolbar redesign, all tabs and buttons, phases P0–P7) is tracked separately in [SHEETS-RIBBON-PLAN.md](SHEETS-RIBBON-PLAN.md).
+
 | Item | Status | Notes |
 |---|---|---|
+| Excel-style ribbon toolbar | ⬜ | See [SHEETS-RIBBON-PLAN.md](SHEETS-RIBBON-PLAN.md). |
 | Spreadsheet engine | 🔁 🧪 | Plan: Univer (Apache-2.0). Built: own engine in `formula.js`, no outside libraries, about 63 KB minified (about 18 KB over the network), lazy-loaded. 9 engine tests pass. |
 | Excel functions | 🟡 | About 110 built (maths, stats, IF family, SUMIF(S)/COUNTIF(S), VLOOKUP, XLOOKUP, INDEX/MATCH, text, dates, PMT, FV, NPV, IRR, `EMI()`). The plan said "complete Excel functions" (Univer has 500+). Add functions as users ask for them; the `ChatMiss`-style logging idea applies here too. |
 | Recalculation | ✅ | Only dependent cells are recalculated. 20,000 formulas take about 100 ms on first load. |
