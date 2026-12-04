@@ -1348,10 +1348,371 @@ let lastTracked = null;
 function render() {
   if (S.tab !== lastTracked) { lastTracked = S.tab; if (!isAdminTab(S.tab)) track("tab:" + S.tab); }
   if (S.tab !== "sheets" && SHEETS) SHEETS.unmountSheets();
-  try { (({ sheets: viewSheets, month: viewHome, ledger: viewLedger, review: viewReview, plan: viewPlanHub, year: viewYear, insights: viewInsights, accounts: viewAccounts, savings: viewSavings, import: viewImport, settings: viewSettings })[S.tab] || (() => viewAdmin(root, S.tab.slice(6))))(); }
+  if (V2) v2HeaderPeriod();
+  try { (({ sheets: viewSheets, month: viewHome, ledger: viewLedger, review: viewReview, plan: viewPlanHub, year: viewYear, insights: viewInsights, accounts: viewAccounts, savings: viewSavings, import: viewImport, settings: viewSettings, ...(V2 ? { month: v2Home, ledger: v2Notebook, review: v2Review } : {}) })[S.tab] || (() => viewAdmin(root, S.tab.slice(6))))(); }
   catch (e) { html(`<p class="error">${esc(e.message)}</p>`); console.error(e); }
   if (isPhone()) phoneTables(root);
   ensureDock({ accountId: viewAccount() });
+}
+
+// ================= v2 screens (/appv2): Home, Notebook, Review built to the calm wireframes =================
+// Same data and actions as v1 (store, engine, chat, row sheet, card billing); only the screens differ.
+const V2S = { acct: "all", nbScope: "cycle", rvScope: "year", sel: new Set(), q: "", cat: "", kind: "", open: false };
+const PASTELS = ["#F6D9C8", "#DCE5D0", "#F5E6B8", "#E3DBF0", "#D6E6EE"];
+const CAT_TINT = { Food: "#DCE5D0", Grocery: "#DCE5D0", Utilities: "#F6D9C8", Rent: "#F6D9C8", Bills: "#F6D9C8", Travel: "#D6E6EE", Vehicle: "#D6E6EE", Holiday: "#D6E6EE",
+  Health: "#E3DBF0", Entertainment: "#E3DBF0", Shopping: "#E3DBF0", Gifts: "#E3DBF0", Education: "#F5E6B8", Income: "#F5E6B8", Other: "#EDE3D6" };
+const tintOf = (c) => CAT_TINT[c] || PASTELS[[...String(c || "")].reduce((a, ch) => a + ch.charCodeAt(0), 0) % PASTELS.length];
+const dShort = (iso) => { const d = new Date(iso + "T00:00"); return d.getDate() + " " + d.toLocaleString("en-IN", { month: "short" }); };
+const dLong = (iso) => new Date(iso + "T00:00").toLocaleDateString("en-IN", { weekday: "long", day: "numeric", month: "long" });
+const periodStart = (p) => new Date(Date.parse(periodEnd(E.shiftPeriod(p, -1)) + "T00:00:00Z") + 864e5).toISOString().slice(0, 10);
+const v2Label = (p) => `${dShort(periodStart(p))} – ${dShort(periodEnd(p))}`;
+const txKind = (t) => (t.direction === "in" ? "Income" : t.direction === "transfer" ? "Transfer" : ({ recurring: "Commitment", annual: "Yearly", investment: "Investment", oneoff: "One-off", emergency: "Emergency" })[t.nature] || "Regular");
+const signAmt = (t) => (t.direction === "in" ? "+" : "") + inr(Math.abs(+t.amount || 0));
+
+/** The period switcher sits in the top bar in v2: ‹ 1 Dec – 30 Dec ›. */
+function v2HeaderPeriod() {
+  let el = document.getElementById("v2-period");
+  const show = ["month", "ledger", "review"].includes(S.tab);
+  if (!el) {
+    el = document.createElement("div"); el.id = "v2-period"; el.className = "v2-period";
+    tabsEl.after(el);
+  }
+  el.hidden = !show;
+  if (!show) return;
+  el.innerHTML = `<button type="button" aria-label="Previous period" data-pp="-1">‹</button><span>${esc(v2Label(S.period))}</span><button type="button" aria-label="Next period" data-pp="1">›</button>`;
+  el.querySelectorAll("[data-pp]").forEach((b) => (b.onclick = () => { S.period = E.shiftPeriod(S.period, +b.dataset.pp); V2S.sel.clear(); render(); }));
+}
+
+/** Log a sentence through the assistant (same parser as the chat), from the inline entry rows. */
+function v2Log(text) {
+  text = String(text || "").trim(); if (!text) return;
+  if (!document.querySelector(".chat-bar")) openChat({ focus: false });
+  requestAnimationFrame(() => {
+    const inp = document.querySelector(".chat-in"), form = document.querySelector(".chat-bar");
+    if (!inp || !form) return;
+    inp.value = text; inp.dispatchEvent(new Event("input", { bubbles: true }));
+    form.requestSubmit ? form.requestSubmit() : form.dispatchEvent(new Event("submit", { cancelable: true }));
+  });
+}
+const v2Entry = (id, ph) => `<div class="v2-entry"><span class="v2-entry-day">${dShort(today())}</span><label for="${id}" class="sr-only">New entry</label>
+  <input id="${id}" type="text" placeholder="${ph}" autocomplete="off" enterkeyhint="send"><span class="v2-entry-hint">Enter to save</span></div>`;
+function wireEntry(id) {
+  const inp = $("#" + id); if (!inp) return;
+  inp.onkeydown = (e) => { if (e.key === "Enter") { e.preventDefault(); const v = inp.value; inp.value = ""; v2Log(v); track("v2:entry"); } };
+}
+function v2Row(t, opts = {}) {
+  return `<div class="v2-row${opts.sel ? " sel" : ""}" data-tx="${t.id}">
+    ${opts.check ? `<label class="v2-check" title="Select"><input type="checkbox" data-sel="${t.id}"${opts.sel ? " checked" : ""}><span></span></label>` : ""}
+    <span class="v2-c-date">${dShort(t.date)}</span><span class="v2-c-desc">${esc(t.description || "—")}</span>
+    <span class="v2-c-acct">${esc(acctName(t.account_id))}${t.direction === "transfer" && t.to_account_id ? " → " + esc(acctName(t.to_account_id)) : ""}</span>
+    <span><span class="v2-cat" style="background:${tintOf(t.category)}">${esc(t.direction === "in" ? "Income" : t.category || "Other")}</span></span>
+    ${opts.kind ? `<span class="v2-c-kind">${txKind(t)}</span>` : ""}
+    <span class="v2-c-amt${t.direction === "in" ? " in" : ""}">${signAmt(t)}</span></div>`;
+}
+
+// ---------- Home ----------
+function v2Home() {
+  root.dataset.view = "home";
+  const d = db(), s = E.summarize(d, S.period), st = E.monthStatus(d, S.period);
+  const [py, pm] = S.period.split("-").map(Number);
+  const start = periodStart(S.period), end = periodEnd(S.period);
+  const total = Math.round((new Date(end) - new Date(start)) / 864e5) + 1;
+  const isCur = S.period === E.currentPeriod(d, today());
+  const day = isCur ? Math.max(1, Math.round((new Date(today()) - new Date(start)) / 864e5) + 1) : S.period < E.currentPeriod(d, today()) ? total : 1;
+  const pj = isCur ? E.projection(d, S.period, day, total) : null;
+  const ahead = s.verdict.kind === "ahead";
+  const paid = s.commitments.filter((c) => c.paid), due = s.commitments.filter((c) => !c.paid);
+  const h = new Date().getHours(), hello = h < 12 ? "Good morning" : h < 17 ? "Good afternoon" : "Good evening";
+  const handledNames = paid.slice(0, 2).map((c) => c.label);
+  const handled = handledNames.length ? `${handledNames.join(" and ")}${paid.length > 2 ? ` and ${paid.length - 2} more` : ""} ${paid.length === 1 ? "is" : "are"} handled.` : "";
+  const calm = !ahead && pj && pj.projected_end >= 0;
+  const sentence = ahead ? `${handled} You're covered till ${dShort(end)}.`
+    : calm ? `${handled} Early days: you're on pace to end ${inr(pj.projected_end)} ahead.`
+    : pj ? `${handled} On pace to end the cycle ${inr(-pj.projected_end)} short.` : handled;
+  const note = ahead ? "you're doing fine" : calm ? "early days" : "let's look closer";
+  const big = ahead ? Math.max(0, s.headroom) : s.verdict.amount;
+  const label = ahead ? `free to spend till ${dShort(end)}` : "drawn from savings so far";
+  const cards = st.cards.filter((c) => c.active || c.billed), unbilled = st.pending || [];
+  const canClose = !st.closed && st.allBilled && S.period <= E.currentPeriod(d, today()) && d.transaction.some((t) => t.period === S.period);
+  const step = (n, done, title, rows) => `<li class="v2-step${done ? " done" : ""}"><span class="v2-step-n">${done ? "✓" : n}</span><div class="v2-step-b"><div class="v2-step-t">${title}</div>${rows}</div></li>`;
+  const accts = barAccounts(d).slice(0, 3);
+  const rows = d.transaction.filter((t) => t.period === S.period && (V2S.acct === "all" || t.account_id === V2S.acct || t.to_account_id === V2S.acct))
+    .sort((a, b) => (a.date || "").localeCompare(b.date || "")).slice(-8);
+  html(`<div class="v2-home">
+    <div id="setup-slot"></div>
+    <div class="v2-strip">
+      <section class="card v2-hero">
+        <span class="v2-sticky">${note}</span>
+        <div class="v2-hero-l">${hello} · ${label}</div>
+        <div class="v2-hero-n"><span class="v2-big${!ahead && !calm ? " bad" : ""}" data-count="${big}">${inr(big)}</span><button type="button" class="link-btn" id="v2-how" aria-expanded="false">How?</button></div>
+        <p class="v2-hero-s">${esc(sentence.trim() || "Add your first entry below to see this cycle take shape.")}</p>
+        <div class="v2-prog"><div><span style="width:${Math.min(100, Math.round((day / total) * 100))}%"></span></div><small>day ${day} · ${Math.max(0, total - day)} to go</small></div>
+        <div class="v2-how" id="v2-howbox" hidden>
+          <div><span>Started with</span><b>${inr(s.opening)}</b></div><div><span>Came in</span><b>${inr(s.regular_inflow + s.oneoff_inflow)}</b></div>
+          <div><span>Went out</span><b>${inr(s.monthly_expense + s.annual_expense)}</b></div><div><span>Invested</span><b>${inr(s.investments)}</b></div>
+          <div><span>Now</span><b>${inr(s.closing)}</b></div></div>
+      </section>
+      <section class="card v2-close"><h2>Close the ${S.period === E.currentPeriod(d, today()) ? "cycle" : monthName(S.period).split(" ")[0]}</h2><ol>
+        ${step(1, !due.length, due.length ? `Pay commitments <small>${paid.length} of ${s.commitments.length}</small>` : `<s>Pay ${paid.slice(0, 3).map((c) => esc(c.label)).join(", ") || "commitments"}</s>`,
+          due.slice(0, 3).map((c) => `<div class="v2-todo"><span>${esc(c.label)} · ${inr(c.amount)}</span><button type="button" data-v2pay="${c.id}">Paid</button></div>`).join(""))}
+        ${cards.length ? step(2, !unbilled.length, unbilled.length ? `Bill cards <small>${cards.length - unbilled.length} of ${cards.length}</small>` : "<s>Bill cards</s>",
+          unbilled.slice(0, 3).map((c) => `<div class="v2-todo"><span>${esc(acctName(c.id))} · ${inr(c.computed)}</span><button type="button" data-v2bill="${c.id}">Do it</button></div>`).join("")) : ""}
+        ${step(cards.length ? 3 : 2, st.closed, st.closed ? "<s>Closed</s>" : `Close ${monthName(S.period).split(" ")[0]}`, canClose ? `<div class="v2-todo"><span>Everything is in</span><button type="button" class="primary" id="v2-closebtn">Close</button></div>` : "")}
+      </ol></section>
+    </div>
+    ${paid.length || due.length ? `<div class="v2-pills">${paid.length ? `<span class="v2-pl">Handled</span>${paid.slice(0, 5).map((c, i) => `<span class="v2-pill" style="background:${PASTELS[i % 5]}">✓ ${esc(c.label)} ${inr(c.amount)}</span>`).join("")}` : ""}
+      ${due.length ? `<span class="v2-pl v2-pl2">Coming up</span>${due.slice(0, 4).map((c) => `<span class="v2-pill due">${c.day ? `${c.day} ${new Date(py, pm - 1, 1).toLocaleString("en-IN", { month: "short" })} · ` : ""}${esc(c.label)} ${inr(c.amount)}</span>`).join("")}` : ""}</div>` : ""}
+    ${v2Win(d)}
+    <section class="card v2-nb">
+      <div class="v2-nb-head"><h2>Notebook</h2>
+        <button type="button" class="v2-chip${V2S.acct === "all" ? " on" : ""}" data-v2acct="all">All accounts</button>
+        ${accts.map((a) => `<button type="button" class="v2-chip${V2S.acct === a.id ? " on" : ""}" data-v2acct="${a.id}">${esc(a.data.name)}</button>`).join("")}
+        <span class="spacer"></span><button type="button" class="link-btn" id="v2-fullnb">Open full notebook →</button></div>
+      <div class="v2-rows">${rows.length ? rows.map((t) => v2Row(t)).join("") : `<p class="v2-empty"><span class="v2-hand">nothing noted yet this cycle</span><br>Try “groceries 640”, “rent 25000 on 1st” or “salary 85000”.</p>`}</div>
+      ${v2Entry("v2-entry", "What did you spend on?  e.g. groceries 640 hdfc")}
+    </section>
+  </div>`);
+  // first-run setup card (unchanged from v1) sits at the top when setup isn't finished
+  try { const slot = $("#setup-slot"); mountSetup(); const su = document.getElementById("setup"); if (su && slot) slot.replaceWith(su); } catch (e) { /* ignore */ }
+  if (settingsRec() && !settingsRec().data.feelings && !store.isDemo) v2Feelings();
+  $("#v2-how").onclick = (e) => { const b = $("#v2-howbox"); b.hidden = !b.hidden; e.currentTarget.setAttribute("aria-expanded", String(!b.hidden)); };
+  $$("[data-v2acct]").forEach((b) => (b.onclick = () => { V2S.acct = b.dataset.v2acct; v2Home(); }));
+  $("#v2-fullnb").onclick = () => goTab("ledger");
+  if ($("#v2-yearcard")) $("#v2-yearcard").onclick = v2YearCard;
+  $$("[data-tx]").forEach((r) => (r.onclick = () => txSheet(r.dataset.tx)));
+  wireEntry("v2-entry");
+  $$("[data-v2pay]").forEach((b) => (b.onclick = async () => {
+    const c = store.rows.get(b.dataset.v2pay).data, acct = c.account_id || (mainAccount() || {}).id;
+    b.disabled = true;
+    await store.save({ type: "transaction", period: S.period, data: { date: S.period + "-" + String(Math.min(c.day || 1, 28)).padStart(2, "0"), period: S.period, description: c.label, account_id: acct, direction: "out", category: c.category || "Other", nature: "recurring", amount: +c.amount, recurring_id: b.dataset.v2pay } });
+    saves++; track("v2:pay"); v2Home();
+  }));
+  $$("[data-v2bill]").forEach((b) => (b.onclick = async () => {
+    const c = E.monthStatus(db(), S.period).cards.find((x) => x.id === b.dataset.v2bill); if (!c) return;
+    const v = prompt(`Amount on your ${acctName(c.id)} statement`, String(Math.round(c.computed)));
+    if (v == null) return;
+    const n = +String(v).replace(/[,\s₹]/g, ""); if (!Number.isFinite(n)) return;
+    try { await markBilled(c.id, n); v2Home(); } catch (err) { showError(err); }
+  }));
+  const cb = $("#v2-closebtn");
+  if (cb) cb.onclick = async () => {
+    const next = E.shiftPeriod(S.period, 1);
+    if (!confirm(`Close ${monthName(S.period)} and move to ${monthName(next)}?\n\nYou can still edit or reopen it later.`)) return;
+    await saveClose(S.period, (x) => { x.closed = true; x.closed_at = new Date().toISOString(); });
+    track("close:month"); S.period = next; render();
+  };
+}
+/** "Quiet wins" (phone wireframe 2): small, guilt-free progress, plus the year card once feelings are picked. */
+function v2Win(d) {
+  const t = today(), wk = new Date(Date.parse(t + "T00:00:00Z") - 6 * 864e5).toISOString().slice(0, 10);
+  const days = new Set(d.transaction.filter((x) => x.date >= wk && x.date <= t).map((x) => x.date)).size;
+  const cat = (p) => E.summarize(d, p).by_category.Food || 0;
+  const prev = cat(E.shiftPeriod(S.period, -1)), now = cat(S.period);
+  const food = prev && now && now < prev ? "Food spends are lower than last month." : days ? "Every note makes the picture clearer." : "Note one spend today to get started.";
+  const feel = (settingsRec()?.data.feelings || []).length;
+  return `<div class="v2-win"><svg width="36" height="36" viewBox="0 0 26 26" aria-hidden="true"><path d="M2.5 21L10 9l4 6 2.5-3.5L23.5 21z" fill="#9DB08C" stroke="#5F6E52" stroke-width="1.3" stroke-linejoin="round"/><path d="M10 9l1.8 2.9-1.8 1-1.8-1z" fill="#fff"/><path d="M16.5 11.5V4.5" stroke="#8A5A3C" stroke-width="1.2"/><path d="M16.5 4.5l4 1.5-4 1.5z" fill="#E8907A"/></svg>
+    <div><b>${days} day${days === 1 ? "" : "s"} noted this week</b><span>${food}</span></div>
+    ${feel ? `<button type="button" class="v2-yc-btn" id="v2-yearcard">Your ${v2CardYear()} card</button>` : ""}</div>`;
+}
+const v2CardYear = () => { const n = new Date(); return n.getMonth() === 11 ? n.getFullYear() + 1 : n.getFullYear(); };
+const CARD_LINES = { bills: ["no surprise bills", "#F6D9C8"], spend: ["knowing what's free to spend", "#F5E6B8"], savings: ["a cushion I don't touch", "#D6E6EE"], goal: ["saving for something", "#DCE5D0"], see: ["seeing where it goes", "#E3DBF0"] };
+/** Phone wireframe 3: the shareable year card, drawn on a canvas and downloaded as a PNG. No amounts, no account data. */
+function v2YearCard() {
+  const picks = (settingsRec()?.data.feelings || []).filter((k) => CARD_LINES[k]);
+  const lines = picks.length ? picks : ["bills", "spend"];
+  const W = 1080, H = 1350, c = document.createElement("canvas"); c.width = W; c.height = H;
+  const x = c.getContext("2d"), sans = getComputedStyle(document.documentElement).getPropertyValue("--font") || "sans-serif", hand = getComputedStyle(document.documentElement).getPropertyValue("--hand") || "cursive";
+  const rr = (X, Y, w, h, r) => { x.beginPath(); x.moveTo(X + r, Y); x.arcTo(X + w, Y, X + w, Y + h, r); x.arcTo(X + w, Y + h, X, Y + h, r); x.arcTo(X, Y + h, X, Y, r); x.arcTo(X, Y, X + w, Y, r); x.closePath(); };
+  x.fillStyle = "#F6F0E7"; x.fillRect(0, 0, W, H);
+  x.font = `900 232px ${sans}`; x.textBaseline = "alphabetic";
+  for (const [dy, col] of [[16, "#7A5640"], [8, "#8C6449"], [0, "#A47A5E"]]) { x.fillStyle = col; x.fillText(String(v2CardYear()), 88, 330 + dy - 16); }
+  x.save(); x.translate(720, 230); x.rotate(-0.07); x.fillStyle = "#FFFBF5"; x.shadowColor = "rgba(107,79,63,.18)"; x.shadowBlur = 18; rr(0, 0, 300, 120, 12); x.fill(); x.shadowBlur = 0;
+  x.fillStyle = "#6B4F3F"; x.font = `600 46px ${hand}`; x.fillText("my money,", 24, 52); x.fillText("minus the worry", 24, 100); x.restore();
+  let y = 470;
+  x.font = `700 44px ${sans}`;
+  for (const k of lines) {
+    const [txt, col] = CARD_LINES[k], w = x.measureText(txt).width + 72;
+    x.fillStyle = col; rr(88, y, w, 92, 46); x.fill();
+    x.fillStyle = "#4A3B32"; x.fillText(txt, 124, y + 61); y += 124;
+  }
+  x.fillStyle = "#6B4F3F"; x.font = `600 60px ${hand}`; x.fillText("a little clearer", 88, H - 170); x.fillText("every month.", 88, H - 104);
+  x.save(); x.translate(W - 330, H - 150); x.rotate(-0.035); x.fillStyle = "#E3DBF0"; rr(0, 0, 250, 64, 18); x.fill(); x.fillStyle = "#4A3B32"; x.font = `800 32px ${sans}`; x.fillText("plannedout.in", 22, 43); x.restore();
+  const url = c.toDataURL("image/png");
+  const back = document.createElement("div"); back.className = "v2-modal-back";
+  back.innerHTML = `<div class="v2-modal card" role="dialog" aria-modal="true" aria-label="Your year card"><button type="button" class="v2-x" aria-label="Close">✕</button>
+    <h2>Your ${v2CardYear()} card</h2><p class="v2-muted">Made from what you picked. No amounts or account details are on it.</p>
+    <img src="${url}" alt="Year card: ${lines.map((k) => CARD_LINES[k][0]).join(", ")}">
+    <p class="row"><a class="v2-dl" href="${url}" download="plannedout-${v2CardYear()}.png">Download image</a><button type="button" class="link-btn" id="v2-yc-close">Close</button></p></div>`;
+  document.body.appendChild(back);
+  const close = () => { back.remove(); document.removeEventListener("keydown", key); };
+  const key = (e) => { if (e.key === "Escape") close(); };
+  document.addEventListener("keydown", key);
+  back.onclick = (e) => { if (e.target === back) close(); };
+  back.querySelector(".v2-x").onclick = close; back.querySelector("#v2-yc-close").onclick = close;
+  back.querySelector(".v2-dl").onclick = () => track("v2:yearcard");
+}
+function v2Feelings() {
+  const set = settingsRec(), box = document.createElement("section");
+  box.className = "card v2-feel";
+  const picked = new Set();
+  const draw = () => {
+    box.innerHTML = `<span class="v2-hand">hey, welcome in</span><h2>What would make money feel calmer for you?</h2><p class="muted">Pick up to 3. We'll set things up around them.</p>
+      <div class="v2-feel-grid">${FEELINGS.map(([k, t, sub], i) => `<button type="button" data-feel="${k}" aria-pressed="${picked.has(k)}" class="${picked.has(k) ? "on" : ""}" style="--t:${PASTELS[i % 5]}"><strong>${t}</strong><span>${sub}</span></button>`).join("")}</div>
+      <p class="row"><button type="button" class="primary" id="feel-go">${picked.size ? `Continue with ${picked.size} picked` : "Continue"}</button><button type="button" class="link-btn" id="feel-skip">Skip for now</button></p>`;
+    box.querySelectorAll("[data-feel]").forEach((b) => (b.onclick = () => { const k = b.dataset.feel; if (picked.has(k)) picked.delete(k); else if (picked.size < 3) picked.add(k); draw(); }));
+    const save = async (list) => {
+      try { await store.save({ id: set.id, type: "settings", data: { ...settingsRec().data, feelings: list } }); } catch (e) { /* ignore */ }
+      track("feel:" + (list.join("+") || "skip")); box.remove();
+      if (list.includes("see")) $("#v2-entry")?.focus();
+    };
+    box.querySelector("#feel-go").onclick = () => save([...picked]);
+    box.querySelector("#feel-skip").onclick = () => save([]);
+  };
+  draw();
+  root.querySelector(".v2-home").prepend(box);
+}
+
+// ---------- Notebook ----------
+function v2Periods() {
+  if (V2S.nbScope === "quarter") return [E.shiftPeriod(S.period, -2), E.shiftPeriod(S.period, -1), S.period];
+  if (V2S.nbScope === "year") { const y = S.period.slice(0, 4); return Array.from({ length: 12 }, (_, i) => `${y}-${String(i + 1).padStart(2, "0")}`); }
+  return [S.period];
+}
+function v2Notebook() {
+  root.dataset.view = "ledger";
+  const d = db(), ps = new Set(v2Periods()), q = V2S.q.toLowerCase();
+  const all = d.transaction.filter((t) => ps.has(t.period));
+  const list = all.filter((t) => (V2S.acct === "all" || t.account_id === V2S.acct || t.to_account_id === V2S.acct)
+    && (!V2S.cat || (t.category || "Other") === V2S.cat) && (!V2S.kind || txKind(t) === V2S.kind)
+    && (!q || `${t.description} ${t.category} ${acctName(t.account_id)} ${t.amount}`.toLowerCase().includes(q)))
+    .sort((a, b) => (a.date || "").localeCompare(b.date || ""));
+  for (const id of [...V2S.sel]) if (!list.some((t) => t.id === id)) V2S.sel.delete(id);
+  const days = new Map(); for (const t of list) { if (!days.has(t.date)) days.set(t.date, []); days.get(t.date).push(t); }
+  const dayTotal = (ts) => { const i = ts.filter((t) => t.direction === "in").reduce((x, t) => x + +t.amount, 0), o = ts.filter((t) => t.direction === "out").reduce((x, t) => x + +t.amount, 0); return [i ? `In ${inr(i)}` : "", o ? `Out ${inr(o)}` : ""].filter(Boolean).join(" · "); };
+  const sums = [...ps].map((p) => E.summarize(d, p));
+  const tot = (k) => sums.reduce((x, s) => x + (s[k] || 0), 0);
+  const accts = store.ofType("account").filter((a) => !a.data.closed_from || a.data.closed_from > S.period).map((a) => ({ id: a.id, name: a.data.name }));
+  const cats = [...new Set(all.map((t) => t.category || "Other"))].sort();
+  const kinds = ["Regular", "Commitment", "Yearly", "One-off", "Investment", "Income", "Transfer"];
+  const opt = (arr, cur, none) => `<option value="">${none}</option>` + arr.map(([v, l]) => `<option value="${esc(v)}"${v === cur ? " selected" : ""}>${esc(l)}</option>`).join("");
+  const selTotal = list.filter((t) => V2S.sel.has(t.id)).reduce((x, t) => x + (+t.amount || 0), 0);
+  html(`<div class="v2-notebook">
+    <div class="v2-toolbar">
+      <h1>Notebook</h1>
+      <div class="v2-seg" role="group" aria-label="Period">${[["cycle", "This cycle"], ["quarter", "Quarter"], ["year", "Year"]].map(([k, l]) => `<button type="button" data-scope="${k}" class="${V2S.nbScope === k ? "on" : ""}" aria-pressed="${V2S.nbScope === k}">${l}</button>`).join("")}</div>
+      <select id="nb-acct" class="v2-sel" aria-label="Account">${opt(accts.map((a) => [a.id, a.name]), V2S.acct === "all" ? "" : V2S.acct, "All accounts")}</select>
+      <select id="nb-cat" class="v2-sel" aria-label="Category">${opt(cats.map((c) => [c, c]), V2S.cat, "Category")}</select>
+      <select id="nb-kind" class="v2-sel" aria-label="Kind">${opt(kinds.map((k) => [k, k]), V2S.kind, "Kind")}</select>
+      <input id="nb-q" class="v2-search" type="search" placeholder="Search notes…" value="${esc(V2S.q)}" aria-label="Search">
+      <span class="spacer"></span>
+      <div class="v2-menu-wrap"><button type="button" class="primary v2-new" id="nb-new" aria-haspopup="menu" aria-expanded="false">＋ New ▾</button>
+        <div class="v2-menu" id="nb-menu" role="menu" hidden>
+          <button type="button" role="menuitem" data-new="row">New row</button><button type="button" role="menuitem" data-new="paste">Paste from Excel</button>
+          <button type="button" role="menuitem" data-new="import">Import file (.xlsx, .csv)</button><button type="button" role="menuitem" data-new="bill">Mark card billed</button></div></div>
+    </div>
+    ${V2S.sel.size ? `<div class="v2-bulk"><b>${V2S.sel.size} selected · ${inr(selTotal)}</b>
+      <select id="bk-cat" aria-label="Set category"><option value="">Set category ▾</option>${E.CATEGORIES.map((c) => `<option>${esc(c)}</option>`).join("")}</select>
+      <select id="bk-kind" aria-label="Set kind"><option value="">Set kind ▾</option>${NATURE_LABELS.filter(([k]) => !k.startsWith("income")).map(([k, l]) => `<option value="${k}">${l}</option>`).join("")}</select>
+      <select id="bk-acct" aria-label="Move to account"><option value="">Move to account ▾</option>${accts.map((a) => `<option value="${a.id}">${esc(a.name)}</option>`).join("")}</select>
+      <span class="spacer"></span><button type="button" id="bk-clear" class="v2-bulk-x">Clear</button><button type="button" id="bk-del" class="v2-bulk-del">Delete</button></div>` : ""}
+    <section class="card v2-nbtable">
+      <div class="v2-row v2-head"><span></span><span>Date</span><span>Note</span><span>Account</span><span>Category</span><span>Kind</span><span class="v2-c-amt">Amount</span></div>
+      <div class="v2-nbbody">${days.size ? [...days].map(([day, ts]) => `<div class="v2-day"><span>${esc(dLong(day))}</span><small>${dayTotal(ts)}</small></div>${ts.map((t) => v2Row(t, { check: true, kind: true, sel: V2S.sel.has(t.id) })).join("")}`).join("")
+        : `<p class="v2-empty"><span class="v2-hand">a fresh page</span><br>${q || V2S.cat || V2S.kind || V2S.acct !== "all" ? "Nothing matches these filters." : "Type your first entry below."}</p>`}</div>
+      ${v2Entry("nb-entry", "Type a note and amount… e.g. petrol 1800 hdfc")}
+      <div class="v2-totals"><span>${V2S.acct === "all" ? "All accounts" : esc(acctName(V2S.acct))}</span>
+        <span>Started with <b>${inr(sums[0] ? sums[0].opening : 0)}</b></span><span>In <b class="good">${inr(tot("regular_inflow") + tot("oneoff_inflow"))}</b></span>
+        <span>Out <b>${inr(tot("monthly_expense") + tot("annual_expense"))}</b></span><span>Invested <b>${inr(tot("investments"))}</b></span><span>Now <b>${inr(sums.length ? sums[sums.length - 1].closing : 0)}</b></span></div>
+    </section></div>`);
+  $$("[data-scope]").forEach((b) => (b.onclick = () => { V2S.nbScope = b.dataset.scope; v2Notebook(); }));
+  $("#nb-acct").onchange = (e) => { V2S.acct = e.target.value || "all"; v2Notebook(); };
+  $("#nb-cat").onchange = (e) => { V2S.cat = e.target.value; v2Notebook(); };
+  $("#nb-kind").onchange = (e) => { V2S.kind = e.target.value; v2Notebook(); };
+  let qt; $("#nb-q").oninput = (e) => { clearTimeout(qt); qt = setTimeout(() => { V2S.q = e.target.value; v2Notebook(); const i = $("#nb-q"); i.focus(); i.setSelectionRange(i.value.length, i.value.length); }, 250); };
+  const menu = $("#nb-menu"), nb = $("#nb-new");
+  nb.onclick = (e) => { e.stopPropagation(); menu.hidden = !menu.hidden; nb.setAttribute("aria-expanded", String(!menu.hidden)); };
+  document.addEventListener("click", () => { if (menu.isConnected) menu.hidden = true; }, { once: true });
+  menu.querySelectorAll("[data-new]").forEach((b) => (b.onclick = () => {
+    menu.hidden = true;
+    const k = b.dataset.new;
+    if (k === "row") return txSheet(null, V2S.acct !== "all" ? V2S.acct : (mainAccount() || {}).id);
+    if (k === "paste" || k === "import") return openImportModal();
+    if (k === "bill") {
+      const cs = E.monthStatus(db(), S.period).pending || [];
+      if (!cs.length) { alert("Every card is already billed for this cycle."); return; }
+      const pick = cs.length === 1 ? cs[0] : cs[(+prompt(cs.map((c, i) => `${i + 1}. ${acctName(c.id)} · ${inr(c.computed)}`).join("\n") + "\n\nWhich card? (number)", "1") || 1) - 1];
+      if (!pick) return;
+      const v = prompt(`Amount on your ${acctName(pick.id)} statement`, String(Math.round(pick.computed)));
+      if (v == null) return;
+      markBilled(pick.id, +String(v).replace(/[,\s₹]/g, "")).then(() => v2Notebook()).catch(showError);
+    }
+  }));
+  $$("[data-sel]").forEach((c) => (c.onclick = (e) => { e.stopPropagation(); if (c.checked) V2S.sel.add(c.dataset.sel); else V2S.sel.delete(c.dataset.sel); v2Notebook(); }));
+  $$(".v2-check").forEach((l) => l.addEventListener("click", (e) => e.stopPropagation()));
+  $$("[data-tx]").forEach((r) => (r.onclick = () => txSheet(r.dataset.tx)));
+  wireEntry("nb-entry");
+  const bulk = async (patch) => {
+    const recs = [...V2S.sel].map((id) => store.rows.get(id)).filter(Boolean);
+    try { await store.save(recs.map((r) => ({ id: r.id, type: "transaction", period: r.data.period || r.period, data: { ...r.data, ...patch } }))); saves++; track("v2:bulk"); } catch (e) { showError(e); }
+    v2Notebook();
+  };
+  if ($("#bk-cat")) {
+    $("#bk-cat").onchange = (e) => e.target.value && bulk({ category: e.target.value });
+    $("#bk-kind").onchange = (e) => e.target.value && bulk({ nature: e.target.value });
+    $("#bk-acct").onchange = (e) => e.target.value && bulk({ account_id: e.target.value });
+    $("#bk-clear").onclick = () => { V2S.sel.clear(); v2Notebook(); };
+    $("#bk-del").onclick = async () => {
+      if (!confirm(`Delete ${V2S.sel.size} row${V2S.sel.size > 1 ? "s" : ""}? This can't be undone.`)) return;
+      try { await store.save([...V2S.sel].map((id) => ({ id, type: "transaction", deleted: true }))); saves++; } catch (e) { showError(e); }
+      V2S.sel.clear(); v2Notebook();
+    };
+  }
+}
+
+// ---------- Review ----------
+function v2Review() {
+  root.dataset.view = "review";
+  const d = db(), y = S.period.slice(0, 4), cur = E.currentPeriod(d, today());
+  const ps = V2S.rvScope === "year" ? Array.from({ length: 12 }, (_, i) => `${y}-${String(i + 1).padStart(2, "0")}`).filter((p) => p <= cur)
+    : V2S.rvScope === "cycle" ? [S.period] : Array.from({ length: V2S.rvScope === "3m" ? 3 : 6 }, (_, i) => E.shiftPeriod(S.period, -i)).reverse();
+  const chartPs = V2S.rvScope === "year" ? Array.from({ length: 12 }, (_, i) => `${y}-${String(i + 1).padStart(2, "0")}`) : Array.from({ length: Math.max(6, ps.length) }, (_, i) => E.shiftPeriod(S.period, -i)).reverse();
+  const sr = N.savingsRate(d, ps), split = N.natureSplit(d, ps), trends = N.categoryTrends(d, S.period).filter((t) => t.before != null).slice(0, 4);
+  const merchants = N.topMerchants(d, ps, 3), rw = E.runway(d, S.period);
+  const bars = N.savingsRate(d, chartPs).rows, max = Math.max(1, ...bars.map((r) => Math.max(r.income, r.spend)));
+  const scopeName = V2S.rvScope === "year" ? y : V2S.rvScope === "cycle" ? monthName(S.period) : `the last ${V2S.rvScope === "3m" ? 3 : 6} months`;
+  const up = trends.filter((t) => t.flag === "up").sort((a, b) => b.diff - a.diff)[0], down = trends.filter((t) => t.flag === "down").sort((a, b) => a.diff - b.diff)[0];
+  const kept = sr.saved >= 0;
+  const line1 = sr.income ? `${scopeName} in a sentence: you ${kept ? "kept" : "spent"} ${inr(Math.abs(sr.saved))}${kept && sr.rate != null ? `, about ${sr.rate}% of what came in` : " more than came in"}.` : `${scopeName}: add income to see how much you keep.`;
+  const line2 = [up ? `${up.category} is up ${inr(up.diff)} a month.` : "", down ? `${down.category} is down ${inr(-down.diff)} a month.` : "", !up && !down ? "Spending is steady across categories." : ""].join(" ").trim();
+  const sticky = !sr.income ? "just getting started" : sr.rate >= 20 ? "a steady stretch" : sr.rate >= 0 ? "room to breathe" : "worth a closer look";
+  const G = ["#F6D9C8", "#DCE5D0", "#E3DBF0", "#F5E6B8", "#D6E6EE"];
+  html(`<div class="v2-review">
+    <div class="v2-toolbar"><h1>Review</h1>
+      <div class="v2-seg" role="group" aria-label="Scope">${[["cycle", "Cycle"], ["3m", "3 months"], ["6m", "6 months"], ["year", "Year"]].map(([k, l]) => `<button type="button" data-rv="${k}" class="${V2S.rvScope === k ? "on" : ""}" aria-pressed="${V2S.rvScope === k}">${l}</button>`).join("")}</div>
+      <span class="v2-muted">${esc(V2S.rvScope === "year" ? y : monthName(S.period))}</span><span class="spacer"></span>
+      <button type="button" class="v2-ghost" id="rv-older">More analysis ▾</button></div>
+    <section class="card v2-sentence"><svg width="44" height="44" viewBox="0 0 26 26" aria-hidden="true"><circle cx="13" cy="13" r="6" fill="#F2C46B" stroke="#8A5A3C" stroke-width="1.3"/><g stroke="#8A5A3C" stroke-width="1.5" stroke-linecap="round"><path d="M13 2.5v3M13 20.5v3M2.5 13h3M20.5 13h3M5.6 5.6l2 2M18.4 18.4l2 2M20.4 5.6l-2 2M7.6 18.4l-2 2"/></g></svg>
+      <div><div class="v2-s1">${esc(line1)}</div><div class="v2-s2">${esc(line2)}</div></div><span class="v2-hand v2-s-note">${sticky}</span></section>
+    <div class="v2-rgrid">
+      <section class="card v2-r7"><div class="v2-ch"><h2>In vs out, same scale</h2><small>click a month to open it in Notebook</small></div>
+        <div class="v2-bars">${bars.map((r) => `<button type="button" class="v2-bar" data-month="${r.period}" title="${esc(monthName(r.period))}: in ${inr(r.income)}, out ${inr(r.spend)}">
+          <span style="height:${(r.income / max) * 100}%" class="i"></span><span style="height:${(r.spend / max) * 100}%" class="o"></span></button>`).join("")}</div>
+        <div class="v2-barl">${bars.map((r) => `<span>${new Date(r.period + "-01T00:00").toLocaleString("en-IN", { month: "short" })[0]}</span>`).join("")}</div>
+        <div class="v2-legend"><span><i class="i"></i> Came in</span><span><i class="o"></i> Went out</span></div></section>
+      <section class="card v2-r5"><h2>Where it goes</h2>
+        <div class="v2-stack">${split.groups.filter((g) => g.pct > 0).map((g, i) => `<span style="width:${g.pct}%;background:${G[i % 5]}"></span>`).join("") || '<span style="width:100%;background:var(--surface-2)"></span>'}</div>
+        <div class="v2-split">${split.groups.map((g, i) => `<div><span><i style="background:${G[i % 5]}"></i>${esc(g.label)}</span><b>${g.pct}%</b></div>`).join("")}</div>
+        <div class="v2-two"><div><small>Savings would last</small><b>${rw.burn > 0 && rw.savings > 0 ? `${rw.months} months` : rw.savings > 0 ? "not drawing down" : "—"}</b></div><div><small>Kept</small><b>${sr.rate != null ? sr.rate + "%" : "—"}</b></div></div></section>
+      <section class="card v2-r4"><h2>Categories over time</h2>${trends.length ? trends.map((t) => `<div class="v2-kv"><span>${esc(t.category)}</span><span class="${t.flag === "up" ? "up" : t.flag === "down" ? "down" : ""}">${t.flag === "up" ? `up ${inr(t.diff)} a month` : t.flag === "down" ? `down ${inr(-t.diff)} a month` : "steady"}</span></div>`).join("") : '<p class="v2-muted">Needs a few months of entries.</p>'}</section>
+      <section class="card v2-r4"><h2>Where you spend most often</h2>${merchants.length ? merchants.map((m, i) => `<div class="v2-merch"><span>${esc(m.label)}</span><div><i style="width:${(m.count / merchants[0].count) * 100}%;background:${G[(i + 1) % 5]}"></i></div><small>${m.count} times</small></div>`).join("") : '<p class="v2-muted">Nothing yet.</p>'}</section>
+      <section class="card v2-r4 v2-pinned"><h2>Pinned from chat</h2><div id="rv-pins"></div></section>
+    </div></div>`);
+  $$("[data-rv]").forEach((b) => (b.onclick = () => { V2S.rvScope = b.dataset.rv; v2Review(); }));
+  $$("[data-month]").forEach((b) => (b.onclick = () => { S.period = b.dataset.month; V2S.nbScope = "cycle"; goTab("ledger"); }));
+  $("#rv-older").onclick = () => { S.sub = { ...S.sub, review: "insights" }; V2S.older = true; viewInsights(); };
+  const pins = $("#rv-pins");
+  if (pinsList().length) mountPins(pins, { max: 1, period: S.period, rows: 4 });
+  else pins.innerHTML = `<p class="v2-muted">Ask the assistant something like “food vs last month”, then pin the answer here.</p>`;
 }
 
 // ================= Sheets (loaded on demand; see static/js/sheets/) =================
@@ -1431,7 +1792,6 @@ function mountPins(host, { max = 99, period, rows = 6 } = {}) {
 function viewHome() {
   root.dataset.view = "home";
   viewMonth();
-  if (V2) v2HomeExtras();
   $("#cats").hidden = true;
   const host = document.createElement("div");
   host.className = isPhone() ? "pins pins-home pins-chip-row" : "pins pins-home";
@@ -1492,41 +1852,6 @@ function pinsIntro(after) {
 // ---- v2 Home: a calm greeting, what's already handled, what's coming up, and (once) "how should money feel?".
 const FEELINGS = [["bills", "No surprise bills", "Rent, EMIs, yearly bills ahead"], ["spend", "Know what I can spend", "One clear number till payday"],
   ["savings", "Stop dipping into savings", "Keep my cushion untouched"], ["goal", "Save for something", "A trip, a gadget, a fund"], ["see", "Just see where it goes", "Start noting, no setup"]];
-function v2HomeExtras() {
-  const set = settingsRec(), d = db(), s = E.summarize(d, S.period);
-  const h = new Date().getHours(), hello = h < 12 ? "Good morning" : h < 17 ? "Good afternoon" : "Good evening";
-  const paid = s.commitments.filter((c) => c.paid), due = s.commitments.filter((c) => !c.paid);
-  const top = document.createElement("div");
-  top.className = "v2-top";
-  top.innerHTML = `<p class="v2-hello">${hello}<span class="v2-note" aria-hidden="true">${s.verdict.kind === "ahead" ? "you're doing fine" : "one step at a time"}</span></p>
-    ${paid.length || due.length ? `<div class="v2-pills" aria-label="Commitments this month">
-      ${paid.length ? `<span class="v2-pl">Handled</span>${paid.slice(0, 5).map((c) => `<span class="v2-pill done">✓ ${esc(c.label)} <span class="num">${inr(c.amount)}</span></span>`).join("")}` : ""}
-      ${due.length ? `<span class="v2-pl">Coming up</span>${due.slice(0, 4).map((c) => `<span class="v2-pill due">${esc(c.label)} <span class="num">${inr(c.amount)}</span></span>`).join("")}` : ""}
-    </div>` : ""}`;
-  const summary = $("#summary");
-  if (summary) summary.before(top);
-  if (set && !set.data.feelings && !store.isDemo) {
-    const box = document.createElement("div");
-    box.className = "card v2-feel";
-    const picked = new Set();
-    const draw = () => {
-      box.innerHTML = `<h2>What would make money feel calmer for you?</h2><p class="muted">Pick up to 3. You can skip this.</p>
-        <div class="v2-feel-grid">${FEELINGS.map(([k, t, sub]) => `<button type="button" data-feel="${k}" aria-pressed="${picked.has(k)}" class="${picked.has(k) ? "on" : ""}"><strong>${t}</strong><span class="muted small">${sub}</span></button>`).join("")}</div>
-        <p class="row"><button type="button" class="primary" id="feel-go">${picked.size ? `Continue with ${picked.size}` : "Continue"}</button><button type="button" class="link-btn" id="feel-skip">Skip for now</button></p>`;
-      box.querySelectorAll("[data-feel]").forEach((b) => (b.onclick = () => { const k = b.dataset.feel; if (picked.has(k)) picked.delete(k); else if (picked.size < 3) picked.add(k); draw(); }));
-      const save = async (list) => {
-        try { await store.save({ id: set.id, type: "settings", data: { ...settingsRec().data, feelings: list } }); } catch (e) { /* ignore */ }
-        track("feel:" + (list.join("+") || "skip"));
-        box.remove();
-        if (list.includes("see")) focusFirstEntry();
-      };
-      box.querySelector("#feel-go").onclick = () => save([...picked]);
-      box.querySelector("#feel-skip").onclick = () => save([]);
-    };
-    draw();
-    top.after(box);
-  }
-}
 function viewLedger() { root.dataset.view = "ledger"; viewMonth(); $("#summary").hidden = true; }
 /** A row of sub-view buttons at the top of a destination. */
 function subNav(tab, items, cur) {

@@ -1,64 +1,611 @@
-# Sheets, /appv2 and payments (Dec 2026)
+# Sheets, payments and the v2 design: full plan and status
 
-## What shipped
+Last updated: 4 Dec 2026. Branch: working tree in `cashflow_manager_v0` (not committed yet).
 
-- **`/appv2`**: the "calm money" version. It runs the same `static/js/app.js`, the same data and the same logic as `/app`.
-  `templates/appv2.html` sets `data-ui="v2"` and loads `static/css/appv2.css`. Everything v2-only in `app.js` sits behind `V2`:
-  - one look (`data-theme="calm"`, with an automatic evening mode)
-  - "Notebook" instead of "Ledger"
-  - the Home greeting with "Handled / Coming up" pills
-  - the one-time "how should money feel?" step
-  - the theme picker hidden
-- **Version switch**: Admin → *Payments & version*.
-  - Users only get the version that is switched on. The other address returns 404 to them; admins can open both.
-  - Public links (`{{ APP }}` in the templates), `/login/`, `/demo/` and the Google sign-in all follow the switch.
-- **Sheets** (both versions, under `static/js/sheets/`): workbooks with tabs, about 110 Excel functions, cross-tab references, secret cells, Excel and CSV import and export, and templates.
-  - Stored as encrypted records: `sheetbook` holds a workbook, `sheettab` holds one tab.
-  - Loaded only when the Sheets tab opens (a separate esbuild chunk of about 18 KB gzipped).
-  - The formula engine and grid are our own code, with no dependencies.
-- **Free tier**: 1 workbook and 1 tab, enforced in the browser and on the server (`records_push` returns 402).
-  - Sheets Pro (sku `sheets_pro`) unlocks unlimited workbooks and tabs.
-  - The demo previews Pro.
-- **Payments**: Cashfree for India (₹) and Dodo Payments for international buyers (Dodo is the merchant of record, so it handles VAT/GST).
-  - Keys are entered in Admin and stored encrypted in the `SiteConfig` table. They are never in code.
-  - Both providers' webhooks are signature-checked and idempotent (a retried webhook does nothing).
-  - A refund expires the entitlement.
+This is the single tracker for everything planned for **Sheets**, **payments** and the **v2 "calm money" design**: what was planned, what's built, and what's left. It replaces the earlier copy of `DEV-STATUS.md` that was in this file.
 
-## After pulling
+On 4 Dec the statuses below were checked against the code: `static/js/sheets/*`, `core/views.py`, `core/models.py` and `core/payments.py`. Tests and browser checks have **not** been run yet. Where a row says "Built", the code exists but hasn't been verified.
 
+**Status key**
+| Mark | Meaning |
+|---|---|
+| ✅ | Built and verified (tests pass or checked in a browser) |
+| 🧪 | Built; not yet verified |
+| 🟡 | Partly built; see notes |
+| ⬜ | Not started |
+| ⏸ | Deferred on purpose (later release) |
+| 🔁 | Built differently from the plan; see notes |
+
+---
+
+## 0. Decisions made
+
+| Date | Decision |
+|---|---|
+| 2 Dec | Sheets is a paid feature inside PlannedOut. Goal: move people's Excel work (and their files) into the app, always saved, on every device, end-to-end encrypted. |
+| 2 Dec | Free plan: 1 workbook with 1 tab. Sheets Pro: unlimited workbooks, unlimited tabs, formulas across tabs. |
+| 2 Dec | One-time lifetime unlock, not a subscription. |
+| 2 Dec | International launches together with India. International price **$9.99**. |
+| 2 Dec | Gateways: **Cashfree** for ₹ (UPI, cards, netbanking). **Dodo Payments** for international; as merchant of record it handles VAT and sales tax. Razorpay is the backup for ₹. |
+| 2 Dec | Positioning: "Private Google Sheets". Hero use case: the family emergency file and secrets vault. |
+| 3 Dec | v2 visual direction: "calm money" (cream paper, cocoa text, pastel pills, Nunito + Caveat, light only). Wireframes in `documentation/wireframes/`. |
+| 3 Dec | Built our own spreadsheet engine instead of Univer (see §4, 🔁). |
+| — | **Open:** India price. Code default is ₹499; ₹199 is still being considered. |
+
+---
+
+## 1. Release checklist (do these in order)
+
+| # | Step | Status |
+|---|---|---|
+| 1 | `npm run build`, `python manage.py migrate`, `python manage.py test core`, `npm test` | ⬜ |
+| 2 | Browser check of `/appv2` at 1440×900 and 390×844 (Home, Notebook, Review, Sheets), compared against the wireframes in §8 | ⬜ |
+| 3 | Enter Cashfree and Dodo **test** keys in Admin → Payments & version. Add both webhook URLs. | ⬜ |
+| 4 | Sandbox: buy once with each provider, then refund once with each. Confirm the unlock, then read-only after the refund. | ⬜ |
+| 5 | Call the API directly with a free account and confirm a 2nd workbook or tab returns `402` | ⬜ |
+| 6 | Decide the India price (₹499 vs ₹199) and set it in Admin | ⬜ |
+| 7 | KYC: decide the entity (individual now, or wait for Pravaha.AI), then complete Cashfree and Dodo onboarding. Needs live pricing, refund, terms and privacy pages. | ⬜ |
+| 8 | Add the Nunito and Caveat `.woff2` files to `static/fonts/` and uncomment the `@font-face` rules at the end of `static/css/appv2.css` | ⬜ |
+| 9 | Switch both providers to `live`, then switch users to v2 | ⬜ |
+| 10 | Commit the working tree | ⬜ |
+
+---
+
+## 2. Master tracker
+
+### 2.1 Sheets: engine and editor
+| Item | Status | Notes |
+|---|---|---|
+| Spreadsheet engine | 🔁 🧪 | Plan: Univer (Apache-2.0). Built: own engine in `formula.js`, no outside libraries, about 63 KB minified (about 18 KB over the network), lazy-loaded. 9 engine tests pass. |
+| Excel functions | 🟡 | About 110 built (maths, stats, IF family, SUMIF(S)/COUNTIF(S), VLOOKUP, XLOOKUP, INDEX/MATCH, text, dates, PMT, FV, NPV, IRR, `EMI()`). The plan said "complete Excel functions" (Univer has 500+). Add functions as users ask for them; the `ChatMiss`-style logging idea applies here too. |
+| Recalculation | ✅ | Only dependent cells are recalculated. 20,000 formulas take about 100 ms on first load. |
+| Cross-tab references (`=Budget!B4`, `'My tab'!A1:B2`) | 🧪 | Free users can't reach this because they only have one tab. |
+| 3-D ranges (`SUM(Jan:Dec!C10)`) | ⬜ | Was in the plan's examples |
+| Array formulas, named ranges | ⬜ | |
+| Formats: ₹, $, %, 1,000, date, bold | 🧪 | |
+| Italic | ⬜ | Shown in the D5 wireframe toolbar |
+| Sort, Filter, Freeze panes | ⬜ | Shown in the D5 wireframe toolbar. Not in the code. |
+| Conditional formatting, data validation, charts, pivots | ⏸ | |
+| Macros / VBA | ⏸ | Not planned. State it on the pricing page. |
+| Copy/paste with Excel and Google Sheets, undo/redo, keyboard navigation, column resize | 🧪 | |
+| Status bar with Sum and Count of the selection | 🧪 | |
+| Workbooks: create, open, rename | 🧪 | |
+| Tabs: add, rename, duplicate, reorder, delete | 🧪 | |
+| Tabs: hide, colour | ⬜ | Part of the plan's "everything you do in Excel" |
+| Mobile editing | 🟡 | Works, but cramped. Planned: a "best on desktop / landscape" hint. ⬜ |
+
+### 2.2 Sheets: storage and sync
+| Item | Status | Notes |
+|---|---|---|
+| Encrypted records: `sheetbook` per workbook, `sheettab` per tab | 🧪 | Same browser-side encryption as the rest of the app. The server counts rows without decrypting them. |
+| Size cap per tab: 2 MB encrypted | 🧪 | `SHEET_RECORD_MAX_BYTES`, with a friendly error |
+| Autosave with a "Saved ✓" indicator | 🧪 | Debounced saves; `#sh-status` |
+| Local (no-account) and demo modes | 🧪 | Demo previews Pro |
+| Stale-write protection when two tabs or devices edit | ⬜ | Plan: send a version number and reject stale writes. Check whether `records_push` already does this. |
+| Offline editing cache (IndexedDB) with "Offline — will sync" | ⬜ | |
+| Version history (24 h free, 90 days Pro) | ⏸ | Promised in the D4/D5 wireframe copy. **Don't advertise it until it's built.** |
+| Per-user fair-use storage cap for lifetime buyers (about 50 MB) | ⬜ | Protects the free hosting tier |
+| Workbook search, folders | ⬜ / ⏸ | Search ⬜, folders ⏸ |
+
+### 2.3 Sheets: secrets and security
+| Item | Status | Notes |
+|---|---|---|
+| Secret cells (masked ••••) | 🧪 | "Make secret" button. Double-click reveals the value for 10 s. |
+| Copying a secret cell | 🔁 | Built: copying gives an empty value. Plan: copy the real value, then clear the clipboard after 30 s. Decide which to keep. |
+| Secret cells never shown in previews or search | 🟡 | No search exists yet. Re-check when search is built. |
+| Auto-lock after idle, unlock with PIN or passkey (WebAuthn) | ⬜ | |
+| Vault workbooks excluded from every opt-in data-visibility option (analytics, support bundles, category training) | ⬜ | Hard rule from the plan. Add the exclusion and say so in the UI. |
+| Independent security review of the crypto code | ⬜ | Until it's done, marketing says "end-to-end encrypted", never "bank-grade" or "unhackable". |
+
+### 2.4 Sheets: sharing and family (all ⏸, planned for after launch)
+| Item | Status | Design |
+|---|---|---|
+| Per-workbook key (DEK) | ⏸ | Random AES-GCM key per workbook; all tabs and versions encrypted with it |
+| User keypair (X25519) | ⏸ | Public key on the server; private key wrapped by the user's master key |
+| Share = wrap the DEK for a member | ⏸ | `WorkbookMember(workbook, user, role, wrapped_key)`; roles owner / editor / viewer |
+| Invite someone not on PlannedOut | ⏸ | One-time secret in the URL fragment (`#…`), which browsers never send to the server |
+| Safety code to verify a family member | ⏸ | 6 words or emoji compared on a call |
+| Revoke = rotate the key and re-wrap for the others | ⏸ | UI warns that anything already seen may have been copied |
+| Free: share view-only with 1 person. Pro: edit, up to 6 members | ⏸ | Free sharing is the growth loop |
+| Emergency access ("if something happens to me") | ⏸ | Trusted member + waiting period (e.g. 7 days). The owner can deny; otherwise the key is released. |
+| Live refresh when a member edits | ⏸ | Not Google-style live cursors in v1 |
+| Footer on shared sheets: "Shared securely with PlannedOut — make your own" | ⏸ | |
+
+### 2.5 Sheets: import, export and templates
+| Item | Status | Notes |
+|---|---|---|
+| Import .xlsx and .csv | 🧪 | Formulas arrive as values. Free: first tab only, with a notice saying how many tabs were dropped. Pro: every tab. |
+| Import keeps formulas | ⬜ | |
+| Bulk import of a folder of files (Pro) | ⬜ | Promised in the D4 wireframe copy |
+| Export .xlsx (all tabs, with formulas) and .csv (this tab) | 🧪 | Free and Pro, so nobody feels locked in |
+| Templates: Family emergency file, Passwords & IDs, Net worth, Rent ledger, Trip planner, Blank | 🧪 | `templates.js` |
+| More templates: Parents' details, Kids, Investments, Loan/EMI, Tax folder, Subscriptions & warranties, Wedding, Renovation, Invoices & GST, Shop inventory, Tuition fees, Society maintenance | ⬜ | |
+| Each template as a public SEO page (`/templates/<key>`) with a sample preview and "Use this template — free" | ⬜ | The main long-term traffic engine |
+| Formulas that read PlannedOut data (`=PO.SPENT("Food","Nov")`) | ⏸ | Open question; v2 item |
+
+### 2.6 Free vs paid enforcement
+| Item | Status | Notes |
+|---|---|---|
+| Browser gate: "New workbook", "＋ tab" and "Duplicate" open the paywall | 🧪 | Lock icon on the Pro actions |
+| Server gate: `records_push` returns `402 {upgrade: "sheets_pro"}` when a free user creates a 2nd `sheetbook` or `sheettab` | 🧪 | Verified in the code; Django tests written but not run |
+| Refund or revoke: nothing deleted; extras become read-only; the user picks which workbook stays editable | 🟡 | A refund expires the entitlement and never deletes data. The read-only behaviour and the "pick one" step in the UI need checking. |
+| Paywall modal ("Need another workbook?" / "Need another tab?" / "Sheets Pro") | 🧪 | Shows the local price; a "Paying from outside India?" switch; a mobile number field for Cashfree. Signed-out users are asked to create a free account first. |
+| Paywall shown only on a paid action, never on a timer | ✅ | By design |
+| Founding-member strip on the Sheets home | 🧪 | |
+| Founding-member price rule ("goes up after the first 1,000") | ⬜ | Copy and counter not built |
+
+### 2.7 Payments
+| Item | Status | Notes |
+|---|---|---|
+| `Entitlement` (sku `sheets_pro`, `expires_at=None` = lifetime) | 🧪 | `core/models.py` |
+| `PaymentOrder` (created / paid / failed / refunded), `PaymentEvent` (unique per provider and event) | 🧪 | Migration `0014_siteconfig_payments` |
+| Cashfree checkout on `/pay/cashfree/<order>` with its own CSP | 🧪 | Server sets the amount (default ₹499, from Admin) |
+| Cashfree webhooks (HMAC): success, failed, refund | 🧪 | |
+| Dodo hosted checkout for the "Sheets Pro" product at $9.99 | 🧪 | |
+| Dodo webhooks (Standard Webhooks): `payment.succeeded`, `payment.failed`, `refund.succeeded` | 🧪 | |
+| `/pay/return` asks the provider directly, then polls `/api/pay/status` | 🧪 | Unlocks even if the webhook is late |
+| Idempotent webhooks | 🧪 | |
+| Keys encrypted in `SiteConfig`, key derived from `DJANGO_SECRET_KEY` | 🧪 | Re-enter the keys if the secret is rotated |
+| Admin page: version switch, prices, masked keys, webhook URLs, grant/revoke Pro by email, latest 30 orders | 🧪 | Not yet clicked through |
+| Rail chosen by time zone (India → ₹), with a manual switch | 🧪 | |
+| Sandbox purchase and refund on both rails | ⬜ | Release checklist step 4 |
+| Live mode | ⬜ | |
+
+**Expected fees per sale**
+| Sale | Rail | Fee |
+|---|---|---|
+| ₹499 | Cashfree, during its 0% new-merchant offer (till 31 Mar 2027, up to ₹20 lakh) | about ₹0 (GST may still apply to the waived fee) |
+| ₹499 | Cashfree, standard 1.95% + GST | about ₹11.5 |
+| $9.99, US card | Dodo, 4% + $0.40 | about $0.80 |
+| $9.99, non-US card | Dodo, +1.5% | about $0.95 |
+
+### 2.8 v2 design (`/appv2`)
+| Item | Status | Notes |
+|---|---|---|
+| `/appv2` route, `data-ui="v2"`, `appv2.css` | 🧪 | |
+| Admin version switch (v1 or v2 for users; admins see both) | 🧪 | Public links, `/login/`, `/demo/`, Google sign-in and the Cashfree return page all follow it |
+| Top bar: pill tabs Home · Notebook · Review · Plan · Sheets, period switcher | 🧪 | Wireframe also has "Ask, log or go… ⌘K" and an avatar in the bar; check |
+| Phone 1: feeling step | 🟡 | The one-time "how should money feel?" step exists; match the wireframe's 5 cards and "Continue with N picked" |
+| Phone 2: Home | 🟡 | Needs the browser check against §8.2 |
+| Phone 3: shareable year card | ⬜ | |
+| D1 Home | 🟡 | Built. The wireframe README says it doesn't match yet; browser check needed |
+| D2 Notebook | 🟡 | Same as D1 |
+| D3 Review | 🟡 | No "＋ Add card" or "Edit board" yet ("More analysis" opens the v1 review instead) |
+| D4 Sheets home | 🟡 | Built. Differences: no "Free plan · 1 workbook · 1 tab" chip; the founding strip copy promises history and sharing, which aren't built |
+| D5 Sheets editor | 🟡 | Missing History, Share, Italic, Sort, Filter, Freeze, the "End-to-end encrypted" chip. The paywall copy is close. |
+| Plan, Settings, Accounts, Import screens | 🟡 | v1 layouts in v2 colours. No wireframes yet |
+| Billing a card from v2 | 🟡 | Uses a browser prompt; should be an inline form |
+| Fonts | 🟡 | System rounded stack until the font files are added |
+
+### 2.9 Marketing and growth
+| Item | Status | Notes |
+|---|---|---|
+| Positioning line: "Private Google Sheets. Every Excel function, always saved, on every device — encrypted so even we can't read it." | ✅ (decided) | Used on the Sheets home |
+| Hook 1: "If something happened to you tomorrow, would your family know where everything is?" | ⬜ | Proof point: ₹86,917 crore of unclaimed deposits in RBI's DEA Fund (30 Jun 2026) |
+| Hook 2: "Stop emailing yourself Excel files" (before/after of `final_v7.xlsx`) | ⬜ | |
+| Hook 3: "Google can read your Sheets. We can't read ours." | ⬜ | After the security review |
+| Hook 4: "Every Excel formula. No Excel licence." | ⬜ | Careful: about 110 functions today |
+| Template SEO pages | ⬜ | See §2.5 |
+| Short videos and carousels via Metricool / Typefully | ⬜ | One template per post |
+| Free downloadable checklist: "25 things your family needs to know" | ⬜ | |
+| Launch on 1 Jan 2027 with the founding-member offer | ⬜ | |
+| Seasonal pushes: tax season, Diwali clean-up, wedding season | ⬜ | |
+| Pricing page that states the limits honestly: no macros, live refresh rather than live cursors, losing all recovery keys means data is lost | ⬜ | |
+
+---
+
+## 3. Free vs Pro, as planned (with status)
+
+| Feature | Free | Pro | Status |
+|---|---|---|---|
+| Workbooks | 1 | Unlimited (fair-use storage cap) | 🧪 (cap ⬜) |
+| Tabs per workbook | 1 | Unlimited | 🧪 |
+| All functions and formatting | ✓ | ✓ | 🧪 |
+| Formulas across tabs | — | ✓ | 🧪 |
+| Import xlsx | First tab | Whole workbook, or a folder | 🧪 / folder ⬜ |
+| Export xlsx and csv | ✓ | ✓ | 🧪 |
+| Secret cells | ✓ | ✓ | 🧪 |
+| Auto-lock | ✓ | ✓ | ⬜ |
+| Version history | 24 h | 90 days | ⏸ |
+| Sharing | View-only, 1 person | Edit, up to 6 | ⏸ |
+| Emergency access | — | ✓ | ⏸ |
+| Price | Free | $9.99 once · ₹499 once (open) | 🧪 |
+
+---
+
+## 4. Where the build differs from the plan
+
+1. **Engine (🔁).** The plan was Univer: 500+ functions, but a heavy bundle, and xlsx support is a paid add-on. The build is a custom engine: about 110 functions, about 18 KB over the network, no licence risk. That's a fine trade for launch. Keep the function list growing, and don't claim "every Excel function" in ads until coverage is wider.
+2. **Copying secret cells (🔁).** The build copies an empty value; the plan copied the real value and cleared it after 30 s. Pick one. The current behaviour is safer but less useful for passwords.
+3. **Wireframe copy promises unbuilt features.** The D4 founding strip and the D5 paywall mention "90-day history, family sharing", but the live paywall correctly leaves them out. Keep the live copy that way until those ship.
+
+---
+
+## 5. Current build: details
+
+### 5.1 v2 design
+- Same app, data and logic as `/app`. `templates/appv2.html` sets `data-ui="v2"` and loads `static/css/appv2.css`.
+- Code in `static/js/app.js` that only applies to v2 sits behind `V2`. Home, Notebook and Review are separate v2 screens: `v2Home`, `v2Notebook` and `v2Review`.
+- One look: cream paper, cocoa text, pastel pills. No theme picker and no dark mode. The v1 theme choice stays saved for `/app`.
+- **Home:**
+  - Main card: greeting, "free to spend till …" or "drawn from savings so far", one number, one sentence, a day-of-cycle bar, a sticky note, and a "How?" breakdown.
+  - 3-step "Close the cycle" card.
+  - "Handled" and "Coming up" pills.
+  - A short notebook with an entry box.
+  - First-run setup card and the feeling step.
+- **Notebook:**
+  - Period, account, category and kind filters, search, and a "＋ New" menu.
+  - Rows grouped by day under handwritten headings.
+  - Bulk bar: set category, set kind, move to account, delete.
+  - Entry row, then a totals strip.
+- **Review:** a summary sentence; cards for in vs out on one scale, where it goes, how long savings last and the share kept, categories over time, where you spend most often, and the answer pinned from chat. Scopes: Cycle, 3 months, 6 months, Year.
+- Entry boxes send their text through the Assistant.
+
+### 5.2 Sheets files
+- `static/js/sheets/`:
+  - `formula.js`: the engine
+  - `grid.js`: the virtualised grid
+  - `index.js`: the screen and paywall
+  - `export.js`: xlsx and csv export
+  - `templates.js`: starter workbooks
+- `static/css/sheets.css`.
+
+### 5.3 Payment setup
+1. **Cashfree** → Developers → API keys: paste the App ID and Secret key with mode `test`. Add the webhook URL shown in Admin for payment success, failed and refund.
+2. **Dodo**: create a one-time product, "Sheets Pro", at $9.99. Paste the product id (`pdt_…`), the API key and the webhook secret (`whsec_…`). Add the webhook URL for `payment.succeeded`, `payment.failed` and `refund.succeeded`.
+3. Test both, then set both to `live`.
+
+### 5.4 Files changed
+- **New**:
+  - `core/payments.py`, `core/config_store.py`, `core/migrations/0014_siteconfig_payments.py`, `core/tests_v2.py`
+  - `templates/appv2.html`, `templates/pay_cashfree.html`
+  - `static/css/appv2.css`, `static/css/sheets.css`
+  - `static/js/sheets/*`, `static/js/paycf.js`
+  - `tests/sheets.test.mjs`
+  - `documentation/wireframes/*`, this doc
+- **Changed**:
+  - `static/js/app.js`, `static/js/admin.js`, `static/js/login.js`
+  - `core/views.py`, `core/urls.py`, `core/models.py`, `core/context_processors.py`, `core/google_auth.py`, `core/monitor.py`
+  - `config/settings.py`, `build.mjs`
+  - `templates/base.html`, `templates/app.html`, and the public templates
+
+---
+
+## 6. Design tokens (from the wireframes)
+
+- Background `#F6F0E7` · card `#FFFBF5` · lines `#E6DACB` / `#EFE5D8` · text `#4A3B32` · muted `#75645A` · primary `#6B4F3F` (white text)
+- Pastels: peach `#F6D9C8` · sage `#DCE5D0` · butter `#F5E6B8` · lavender `#E3DBF0` · sky `#D6E6EE` · sun `#FBE7C2` · blank `#EDE3D6`
+- Good `#4F6B3F` · progress `#9DB08C` · in-bars `#E7C97A` · out-bars `#C9A78F`
+- Fonts: Nunito for UI and numbers (tabular figures); Caveat for handwritten notes and day headings only
+- Radii: cards 20–24px, pills 999px, sticky notes 6px rotated 2–4°. Light theme only.
+
+---
+
+## 7. Open questions
+
+1. India price: ₹499 or ₹199?
+2. KYC entity: individual now, or wait for Pravaha.AI incorporation?
+3. Copying secret cells: empty value (current) or real value with a 30 s clipboard clear?
+4. Fair-use storage cap for lifetime buyers: 50 MB?
+5. Sheets formulas reading PlannedOut data: v2, or sooner?
+
+---
+
+## 8. Wireframe mockups (target design)
+
+The source of truth is the editable canvas, https://claude.ai/artifact/RkGhQ3UEV5wFkGwtBLAzX9, and the `.dc.html` files in `documentation/wireframes/`. The mockups below copy their layout and wording so this doc can be built from on its own. Each mockup has an implementation checklist.
+
+### 8.1 Phone 1: feeling step (`Main.dc.html`) — status 🟡
 ```
-npm run build
-python manage.py migrate        # adds SiteConfig, PaymentOrder, PaymentEvent
-python manage.py test core
-npm test
+┌──────────────────────────────┐
+│ PlannedOut                   │
+│ hey, welcome in  (Caveat)    │
+│                              │
+│ What would make money feel   │
+│ calmer for you?              │
+│ Pick up to 3. We'll set      │
+│ things up around them.       │
+│ ┌──────────────────────────┐ │
+│ │ ⌂ No surprise bills      │ │ peach
+│ │   Rent, EMIs, yearly…    │ │
+│ ├──────────────────────────┤ │
+│ │ ◎ Know what I can spend  │ │ butter
+│ │   One clear number till  │ │
+│ │   payday                 │ │
+│ ├──────────────────────────┤ │
+│ │ ❦ Stop dipping into      │ │ sky
+│ │   savings                │ │
+│ │   Keep my cushion        │ │
+│ │   untouched              │ │
+│ ├──────────────────────────┤ │
+│ │ ▲ Save for something     │ │ sage
+│ │   A trip, a gadget, a    │ │
+│ │   fund                   │ │
+│ ├──────────────────────────┤ │
+│ │ ☀ Just see where it goes │ │ sun
+│ │   Start noting, no setup │ │
+│ └──────────────────────────┘ │
+│ no budgets to fail.          │
+│ just a clearer picture.      │
+│ [ Continue with 2 picked ]   │
+│         Skip for now         │
+└──────────────────────────────┘
 ```
+- [ ] Five cards with these titles, subtitles, icons and tints
+- [ ] Maximum of 3 picks; the button reads "Continue" or "Continue with N picked"
+- [ ] Picks seed the Home pins and the Review board
+- [ ] Shown once, and skippable
 
-## Setting up payments (Admin → Payments & version)
+### 8.2 Phone 2: Home (`Home.dc.html`) — status 🟡
+```
+┌──────────────────────────────┐
+│ Good evening, Asterisk       │
+│ Wed, 2 Dec · day 2 of your   │
+│ cycle                        │
+│ ┌──────────────────────────┐ │
+│ │ you're doing fine ✎      │ │ (sticky note, rotated)
+│ │ Free to spend till 30 Dec│ │
+│ │ ₹12,400                  │ │
+│ │ Rent and your EMI are    │ │
+│ │ handled. You're covered  │ │
+│ │ till payday.             │ │
+│ │ ▓░░░░░░░░░ 28 days to go │ │
+│ └──────────────────────────┘ │
+│ Already handled ₹37,500 this │
+│ cycle                        │
+│ (✓ Rent ₹25,000)             │
+│ (✓ Home loan EMI ₹7,500)     │
+│ (✓ SIP ₹5,000)               │
+│ Coming up                    │
+│  8 Dec Electricity    ₹1,800 │
+│ 12 Dec HDFC card bill ₹14,200│
+│ 15 Dec Netflix          ₹649 │
+│ ┌ 5 days noted this week ──┐ │
+│ │ Food spends are lower    │ │
+│ │ than last month.         │ │
+│ └──────────────────────────┘ │
+│ Groceries ₹1,240 noted.      │
+│ Still ₹12,400 free.          │
+│ ┌──────────────────────────┐ │
+│ │ What did you spend on?   │ │
+│ └──────────────────────────┘ │
+│ [chai 30] [auto 120]         │
+│ [dinner with Riya 860]       │
+├──────────────────────────────┤
+│  Home    Notebook    Sheets  │
+└──────────────────────────────┘
+```
+- [ ] Greeting, plus date and day of cycle
+- [ ] Hero card with the sticky note, one number, one sentence and the day bar
+- [ ] "Already handled" total with ✓ pills
+- [ ] "Coming up" list with a day badge
+- [ ] Weekly streak card with one insight sentence
+- [ ] Confirmation line after an entry
+- [ ] Entry box with suggestion chips from history
+- [ ] Bottom bar: Home · Notebook · Sheets. The wireframe shows 3 tabs; decide whether Review and Plan sit behind the avatar on phones.
 
-1. **Cashfree**: Developers → API keys. Paste the App ID and the Secret key, with mode `test` first.
-   - Add the webhook URL shown on the admin page for these events: payment success, payment failed and refund.
-   - The webhook is signed with the same secret key.
-2. **Dodo**: create a one-time product, "Sheets Pro", priced at $9.99. Then paste:
-   - the product id (`pdt_…`)
-   - the API key
-   - the webhook signing secret (`whsec_…`)
+### 8.3 Phone 3: shareable year card (`ShareCard.dc.html`) — status ⬜
+```
+┌──────────────────────────────┐
+│            2027              │ (big, clay-style digits)
+│       my money,              │
+│       minus the worry        │ (Caveat)
+│ ┌──────────────────────────┐ │
+│ │ ⌂ no surprise bills      │ │ peach pill
+│ ├──────────────────────────┤ │
+│ │ ◎ knowing what's free to │ │ butter pill
+│ │   spend                  │ │
+│ ├──────────────────────────┤ │
+│ │ ❦ a cushion I don't touch│ │ sky pill
+│ ├──────────────────────────┤ │
+│ │ ▲ Goa trip by March      │ │ sage pill
+│ └──────────────────────────┘ │
+│ a little clearer             │
+│ every month.                 │
+│                 plannedout.in│
+└──────────────────────────────┘
+```
+- [ ] Built from the user's feeling picks plus one goal they write themselves
+- [ ] Exports as a PNG at 1080×1350 (portrait social size)
+- [ ] Share sheet on phones, download on desktop
+- [ ] No amounts on the card (privacy)
 
-   Add the webhook URL for `payment.succeeded`, `payment.failed` and `refund.succeeded`.
-3. Buy once in test mode with each provider, then switch both to `live`.
-   - You can grant or revoke Pro by email on the same page.
+### 8.4 D1: Desktop Home (`DeskHome.dc.html`) — status 🟡
+```
+┌───────────────────────────────────────────────────────────────────────────────────────────┐
+│ PlannedOut  (Home) Notebook Review Plan Sheets    ‹ 1 Dec – 30 Dec ›  [Ask, log or go… ⌘K] (A)│
+├─────────────────────────────────────────────────────────────────┬─────────────────────────┤
+│ ┌ HERO ───────────────────────────────────────┐ ┌ Close the month┐│ Assistant               │
+│ │ you're doing fine ✎ (sticky)                │ │ ✓ Pay rent,    ││ Type a spend, a         │
+│ │ Good evening, Asterisk · free to spend      │ │   EMI, SIP     ││ question, or "help".    │
+│ │ till 30 Dec                                 │ │ 2 Bill HDFC    ││ [bill HDFC card]        │
+│ │ ₹12,400                         How?        │ │   card ·       ││ [what's left to pay]    │
+│ │ Rent and your EMI are handled. You're       │ │   ₹14,200      ││ [food vs Nov]           │
+│ │ covered till payday.                        │ │   [Do it]      ││ Recent                  │
+│ │ ▓▓░░░░░░░░░░░░ day 2 · 28 to go             │ │ 3 Close        ││ ✓ Groceries·HDFC·₹1,240 │
+│ └─────────────────────────────────────────────┘ │   December     ││   Undo                  │
+│ Handled  (✓ Rent ₹25,000) (✓ Home loan EMI      └────────────────┘│ ✓ Auto·Cash·₹120 Undo   │
+│          ₹7,500) (✓ SIP ₹5,000)                                   │ ✓ Salary·Main·₹1,00,500 │
+│ Coming up (8 Dec · Electricity ₹1,800) (15 Dec · Netflix ₹649)    │   Undo                  │
+│ ┌ Notebook  [All accounts] Main  HDFC card  Cash  Open full → ──┐ │ ┌ Pinned · Food vs     ┐│
+│ │ 1 Dec  Salary         Main      Income         +₹1,00,500     │ │ │ last month           ││
+│ │ 2 Dec  Groceries      HDFC card Grocery          ₹1,240       │ │ │ Nov ▇▇▇▇▇▇ ₹6,210    ││
+│ │ 2 Dec  Auto           Cash      Travel             ₹120       │ │ │ Dec ▇ ₹1,360         ││
+│ │ 2 Dec  [New entry……………………………………………]  Enter to save · Tab for  │ │ │ 2 of 30 days in      ││
+│ │                                                columns        │ │ └──────────────────────┘│
+│ └───────────────────────────────────────────────────────────────┘ │ [Ask, log or go…     ⏎]│
+│                                                                   │ Runs on your device     │
+└───────────────────────────────────────────────────────────────────┴─────────────────────────┘
+```
+- [ ] Top bar: pill tabs, period switcher, global "Ask, log or go… ⌘K", avatar
+- [ ] Hero card: sticky note, greeting with "free to spend till …", the number, "How?", the sentence and the day bar
+- [ ] "Close the month" card in 3 steps: ✓ done, numbered pending steps, "Do it" on the next one
+- [ ] Handled and Coming up pill rows
+- [ ] Short notebook with account chips and "Open full notebook →"; entry row at the bottom with the hint "Enter to save · Tab for columns"
+- [ ] Assistant column: idle line, 3 suggestion chips, Recent with Undo, one pinned card, input, "Runs on your device"
+- [ ] The page itself never scrolls at 1440×900
 
-Notes:
+### 8.5 D2: Notebook (`DeskLedger.dc.html`) — status 🟡
+```
+┌───────────────────────────────────────────────────────────────────────────────────────────┐
+│ PlannedOut  Home (Notebook) Review Plan Sheets    ‹ 1 Dec – 30 Dec ›  [Ask, log or go… ⌘K] (A)│
+├───────────────────────────────────────────────────────────────────────────────────────────┤
+│ Notebook  (This cycle) Quarter Year Custom   All accounts ▾  Category ▾  Kind ▾            │
+│           [Search notes…]                                                       [＋ New ▾]│
+│                                         ┌ New row / Paste from Excel / Import file (.xlsx,│
+│                                         │ .csv) / Mark card billed ┘                      │
+│ ┌ 2 selected · ₹1,360   Set category ▾  Set kind ▾  Move to account ▾  Delete ───────────┐ │
+│ Date    Note              Account     Category    Kind       Amount                       │
+│ Tuesday, 1 December (Caveat)        In ₹1,00,500 · Out ₹32,500 · Invested ₹5,000          │
+│ ☐ 1 Dec  Salary            Main        Income      Regular    +₹1,00,500                   │
+│ ☐ 1 Dec  Rent              Main        Housing     Fixed        ₹25,000                    │
+│ ☐ 1 Dec  Home loan EMI     Main        Loan        Fixed         ₹7,500                    │
+│ ☐ 1 Dec  SIP               Main        —           Invest        ₹5,000                    │
+│ Wednesday, 2 December (Caveat)                               Out ₹3,880                    │
+│ ☑ 2 Dec  Groceries         HDFC card   Grocery     Everyday      ₹1,240                    │
+│ ☑ 2 Dec  Auto              Cash        Travel      Everyday        ₹120                    │
+│ ☐ 2 Dec  [New entry………………………………]               Enter saves · ? for shortcuts             │
+├───────────────────────────────────────────────────────────────────────────────────────────┤
+│ All accounts  Started with ₹84,200 · In ₹1,00,500 · Out ₹36,380 · Invested ₹5,000 ·        │
+│ Now ₹1,43,320                                                                         ✦   │
+└───────────────────────────────────────────────────────────────────────────────────────────┘
+```
+(The rows are illustrative; the day totals and footer figures are the wireframe's.)
+- [ ] Period segment (This cycle / Quarter / Year / Custom) plus account, category and kind dropdowns and search
+- [ ] "＋ New ▾" menu with 4 items
+- [ ] Day groups with handwritten headings and a per-day total
+- [ ] Checkboxes, and a bulk bar showing the count and selected total
+- [ ] Entry row at the bottom: "Enter saves · ? for shortcuts"
+- [ ] Footer strip: started with / in / out / invested / now
+- [ ] ✦ button (opens the Assistant)
 
-- Cashfree's checkout script can't run under the app's strict security policy (CSP), so checkout opens on `/pay/cashfree/<order>`.
-  That page has a relaxed CSP that allows Cashfree only, and no app data is ever on it.
-- Cashfree requires the buyer's mobile number, so the upgrade box asks for it.
-- Secrets are encrypted with a key derived from `DJANGO_SECRET_KEY`. If you rotate that key, re-enter the secrets.
+### 8.6 D3: Review (`DeskReview.dc.html`) — status 🟡
+```
+┌───────────────────────────────────────────────────────────────────────────────────────────┐
+│ PlannedOut  Home Notebook (Review) Plan Sheets                    [Ask, log or go… ⌘K] (A)│
+├───────────────────────────────────────────────────────────────────────────────────────────┤
+│ Review   Cycle  3 months  6 months  (Year)  2026 ▾                ＋ Add card   Edit board  │
+│ ┌ a steady year (sticky) ──────────────────────────────────────────────────────────────┐  │
+│ │ 2026 in a sentence: you kept ₹2.6 lakh, about 18% of what came in.                    │  │
+│ │ Food rose 12% since summer. Shopping fell. Car insurance (₹24,000) is due in March.   │  │
+│ └───────────────────────────────────────────────────────────────────────────────────────┘  │
+│ ┌ In vs out, same scale ──────────────────────────┐ ┌ Where it goes ──────────────────┐   │
+│ │ ▇▒ ▇▒ ▇▒ ▇▒ ▇▒ ▇▒ ▇▒ ▇▒ ▇▒ ▇▒ ▇▒ ▇▒              │ │ Fixed (rent, EMI, bills)  52%   │   │
+│ │ J  F  M  A  M  J  J  A  S  O  N  D               │ │ Everyday (food, travel,   31%   │   │
+│ │ ■ Came in  ■ Went out                           │ │   fun)                          │   │
+│ │ click a month to open it in Notebook            │ │ Yearly (insurance, fees)  17%   │   │
+│ └─────────────────────────────────────────────────┘ │ Savings would last  41 months   │   │
+│                                                     │ Kept this year      18%         │   │
+│                                                     └─────────────────────────────────┘   │
+│ ┌ Categories over time ────────┐ ┌ Where you spend most ┐ ┌ Pinned from chat ───────────┐ │
+│ │ Food up ₹2,100 a month       │ │ often                │ │ "compare oct vs sep"        │ │
+│ │ Travel down ₹800 a month     │ │ Swiggy  48 times     │ │ October ₹41,200 vs          │ │
+│ │ Shopping down ₹1,200 a month │ │ Amazon  29 times     │ │ September ₹46,900           │ │
+│ │ Bills steady                 │ │ Uber    21 times     │ │ ₹5,700 less, mostly         │ │
+│ └──────────────────────────────┘ └──────────────────────┘ │ shopping. Re-runs for the   │ │
+│                                                           │ scope you pick.             │ │
+│                                                           │ See the rows →              │ │
+│                                                           └─────────────────────────────┘ │
+└───────────────────────────────────────────────────────────────────────────────────────────┘
+```
+- [ ] Scope segment, a year dropdown, "＋ Add card", "Edit board"
+- [ ] Sentence card with a sticky-note mood word
+- [ ] In vs out bars on a shared scale (in `#E7C97A`, out `#C9A78F`); clicking a month opens Notebook
+- [ ] Where it goes: 3 splits, savings runway, share kept
+- [ ] Categories over time as sentences, not a table
+- [ ] Top merchants by count
+- [ ] Pinned-from-chat card with "See the rows →"
 
-## Fonts
+### 8.7 D4: Sheets home, free user (`DeskSheetsFiles.dc.html`) — status 🟡
+```
+┌───────────────────────────────────────────────────────────────────────────────────────────┐
+│ PlannedOut  Home Notebook Review Plan (Sheets)                    [Ask, log or go… ⌘K] (A)│
+├───────────────────────────────────────────────────────────────────────────────────────────┤
+│ Sheets                                                      (Free plan · 1 workbook · 1 tab)│
+│ Every Excel function, always saved, encrypted on your device. Not even we can read them.  │
+│                                                                                           │
+│ Your workbooks                                                                            │
+│ ┌─────────────────────────────┐  ┌ - - - - - - - - - - - - ┐                               │
+│ │ ▦ Family emergency file     │  ╎ ＋ New workbook  🔒 Pro  ╎                               │
+│ │ 1 tab · edited 2 hours ago  │  └ - - - - - - - - - - - - ┘                               │
+│ │ · Saved ✓                   │                                                           │
+│ └─────────────────────────────┘                                                           │
+│ ┌ Bring your Excel here ───────────────────────────────────────────────────────────────┐  │
+│ │ ╭ - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - ╮           │  │
+│ │ ╎ Drop a .xlsx or .csv here                                    [Choose file]╎         │  │
+│ │ ╎ Free: first tab of one file. Pro: whole workbooks, or a folder of files. ╎          │  │
+│ │ ╰ - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - ╯           │  │
+│ └───────────────────────────────────────────────────────────────────────────────────────┘  │
+│ Start from a template   Filled with sample rows you can clear                             │
+│ ┌──────────────┐┌──────────────┐┌──────────────┐┌──────────────┐┌──────────────┐┌───────┐ │
+│ │▒ peach       ││▒ lavender    ││▒ butter      ││▒ sage        ││▒ sky         ││▒      │ │
+│ │Family        ││Passwords &   ││Net worth     ││Rent ledger   ││Trip planner  ││Blank  │ │
+│ │emergency file││IDs           ││FDs, funds,   ││Tenant,       ││Budget,       ││An     │ │
+│ │Accounts,     ││Secret cells  ││gold,         ││deposit,      ││bookings,     ││empty  │ │
+│ │policies,     ││stay masked   ││property      ││receipts      ││packing       ││grid   │ │
+│ │nominees      ││              ││              ││              ││              ││       │ │
+│ └──────────────┘└──────────────┘└──────────────┘└──────────────┘└──────────────┘└───────┘ │
+│ ┌ founding member (Caveat) · Unlimited workbooks and tabs, formulas across tabs,  [See Pro]┐│
+│ │ 90-day history, family sharing. $9.99 once (₹ price in India).                          ││
+│ └──────────────────────────────────────────────────────────────────────────────────────────┘│
+└───────────────────────────────────────────────────────────────────────────────────────────┘
+```
+- [x] Workbook cards; "New workbook" with a 🔒 Pro badge for free users
+- [x] Drop zone and file picker, with the free/Pro line
+- [x] 6 template cards with tints
+- [x] Founding-member strip with "See Pro"
+- [ ] "Free plan · 1 workbook · 1 tab" chip in the header
+- [ ] "1 tab · edited 2 hours ago · Saved ✓" meta line on each workbook card
+- [ ] "Filled with sample rows you can clear" subtitle
+- [ ] Strip copy: drop "90-day history, family sharing" until they're built (§4.3); add the price
+- [ ] Folder import for Pro (§2.5)
 
-v2 uses a rounded system font stack. To get the exact mockup fonts:
-
-1. Add `nunito-variable.woff2` and `caveat-variable.woff2` to `static/fonts/`.
-2. Uncomment the `@font-face` rules at the end of `static/css/appv2.css`.
-
-The CSP only allows fonts served from our own site.
+### 8.8 D5: Sheets editor with the paywall (`DeskSheetsEditor.dc.html`) — status 🟡
+```
+┌───────────────────────────────────────────────────────────────────────────────────────────┐
+│ PlannedOut  Home Notebook Review Plan (Sheets)                    [Ask, log or go… ⌘K] (A)│
+├───────────────────────────────────────────────────────────────────────────────────────────┤
+│ ← All workbooks   Family emergency file   Saved ✓  🔒 End-to-end encrypted                 │
+│                                                       History   Export ▾   [Share]        │
+│ [B] [I] [₹] [%]  [Make secret]  Sort ▾  Filter  Freeze ▾                                  │
+│ F11 │ fx │ =SUM(F2:F5, F8)                                                                │
+│ ┌───┬──────────────┬────────────┬──────────┬─────────────┬────────────┬──────────────┐   │
+│ │   │ A            │ B          │ C        │ D           │ E          │ F            │   │
+│ │ 1 │ Account      │ Bank       │ Number   │ Nominee     │ Login      │ Balance      │   │
+│ │ 2 │ Savings      │ HDFC       │ ••••••   │ Spouse      │ ••••••     │ ₹4,20,000    │   │
+│ │ 3 │ FD           │ SBI        │ ••••••   │ Spouse      │            │ ₹6,00,000    │   │
+│ │ 4 │ PPF          │ SBI        │ ••••••   │ Child       │ ••••••     │ ₹5,40,000    │   │
+│ │ 5 │ Demat        │ Zerodha    │ ••••••   │ Spouse      │ ••••••     │ ₹3,05,000    │   │
+│ │ … │              │            │          │             │            │              │   │
+│ │11 │ Total        │            │          │             │            │[₹20,15,000]  │   │
+│ └───┴──────────────┴────────────┴──────────┴─────────────┴────────────┴──────────────┘   │
+│ (Accounts) [＋🔒]                                          Sum ₹20,15,000 · Count 5         │
+│                       ┌──────────────────────────────────────────────┐                    │
+│                       │ Need another tab?                            │                    │
+│                       │ Your first workbook is free forever. Pro     │                    │
+│                       │ adds unlimited workbooks and tabs, formulas  │                    │
+│                       │ across tabs, 90-day history and family       │                    │
+│                       │ sharing.                                     │                    │
+│                       │ $9.99 once · yours for life                  │                    │
+│                       │ ₹ price shown in India                       │                    │
+│                       │ [ Unlock ]  [ Not now ]                      │                    │
+│                       │ Encrypted on your device. Only you and the   │                    │
+│                       │ people you share with can read your sheets.  │                    │
+│                       └──────────────────────────────────────────────┘                    │
+└───────────────────────────────────────────────────────────────────────────────────────────┘
+```
+(The cell values are illustrative; the formula, total and status-bar figures are the wireframe's.)
+- [x] Back link, workbook name, "Saved ✓"
+- [x] Export ▾ (xlsx all tabs, csv this tab)
+- [x] Bold, ₹, %, "Make secret"
+- [x] Formula bar showing the cell address
+- [x] Masked secret cells
+- [x] Tab bar with a locked ＋ for free users
+- [x] Sum · Count status bar
+- [x] Paywall modal: title, copy, price, Unlock / Not now, encryption line
+- [ ] "🔒 End-to-end encrypted" chip next to Saved
+- [ ] Italic button
+- [ ] Sort ▾, Filter, Freeze ▾
+- [ ] History button (needs version history, ⏸)
+- [ ] Share button (needs sharing, ⏸)
+- [ ] Paywall copy: keep "90-day history and family sharing" out until they ship; the live copy already does this

@@ -1,0 +1,131 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Home</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;600;700;800&family=Caveat:wght@500;700&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#6B4F3F}a:hover{color:#4A3B32}
+button,input{font-family:inherit}
+</style>
+</helmet>
+<div style="width: 390px; height: 1000px; box-sizing: border-box; padding: 26px 20px 20px; background: #F6F0E7; font-family: 'Nunito', system-ui, sans-serif; color: #4A3B32; display: flex; flex-direction: column; gap: 14px; overflow: hidden">
+
+  <div style="display: flex; justify-content: space-between; align-items: flex-start">
+    <div style="display: flex; flex-direction: column; gap: 2px">
+      <div style="font-size: 20px; font-weight: 800; letter-spacing: -0.01em">Good evening, Asterisk</div>
+      <div style="font-size: 13px; color: #75645A">Wed, 2 Dec · day 2 of your cycle</div>
+    </div>
+    <button type="button" aria-label="Settings" style="width: 44px; height: 44px; border-radius: 22px; border: none; background: #EDE3D6; display: flex; align-items: center; justify-content: center; cursor: pointer">
+      <svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true"><g fill="none" stroke="#6B4F3F" stroke-width="1.6" stroke-linecap="round"><path d="M3 6h14"></path><path d="M3 14h14"></path><circle cx="7" cy="6" r="2" fill="#F6F0E7"></circle><circle cx="13" cy="14" r="2" fill="#F6F0E7"></circle></g></svg>
+    </button>
+  </div>
+
+  <div style="position: relative; background: #FFFBF5; border-radius: 24px; padding: 20px 20px 18px; box-shadow: 0 2px 0 rgba(107,79,63,0.08), 0 10px 24px rgba(107,79,63,0.08); display: flex; flex-direction: column; gap: 6px">
+    <div style="position: absolute; top: -10px; right: 16px; background: #F5E6B8; padding: 4px 12px 6px; border-radius: 6px; transform: rotate(3deg); font-family: 'Caveat', cursive; font-size: 19px; color: #6B4F3F; box-shadow: 0 2px 6px rgba(107,79,63,0.12)">you're doing fine</div>
+    <div style="font-size: 14px; font-weight: 600; color: #75645A">Free to spend till 30 Dec</div>
+    <div style="font-size: 44px; font-weight: 800; letter-spacing: -0.02em; line-height: 1.05; font-variant-numeric: tabular-nums">₹12,400</div>
+    <div style="font-size: 15px; line-height: 1.4">Rent and your EMI are handled. You're covered till payday.</div>
+    <div style="display: flex; align-items: center; gap: 10px; margin-top: 8px">
+      <div style="flex: 1; height: 8px; border-radius: 8px; background: #EFE5D8; overflow: hidden">
+        <div style="width: 7%; height: 100%; border-radius: 8px; background: #9DB08C"></div>
+      </div>
+      <div style="font-size: 12px; color: #75645A; font-variant-numeric: tabular-nums">28 days to go</div>
+    </div>
+  </div>
+
+  <div style="display: flex; flex-direction: column; gap: 10px">
+    <div style="display: flex; align-items: baseline; justify-content: space-between">
+      <div style="font-size: 15px; font-weight: 800">Already handled</div>
+      <div style="font-size: 13px; color: #75645A">₹37,500 this cycle</div>
+    </div>
+    <div style="display: flex; flex-wrap: wrap; gap: 8px">
+      <sc-for list="{{handled}}" as="h" hint-placeholder-count="3">
+        <span style="display: inline-flex; align-items: center; gap: 6px; padding: 7px 12px 7px 8px; border-radius: 999px; background: {{h.tint}}; font-size: 14px; font-weight: 600">
+          <span style="width: 18px; height: 18px; border-radius: 9px; background: #FFFBF5; display: inline-flex; align-items: center; justify-content: center"><svg width="11" height="11" viewBox="0 0 13 13" aria-hidden="true"><path d="M2.5 6.8l2.6 2.6 5.4-6" fill="none" stroke="#5F6E52" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"></path></svg></span>
+          {{h.label}} <span style="font-weight: 400; color: #6B5A4F; font-variant-numeric: tabular-nums">{{h.amt}}</span>
+        </span>
+      </sc-for>
+    </div>
+  </div>
+
+  <div style="display: flex; flex-direction: column; gap: 10px">
+    <div style="font-size: 15px; font-weight: 800">Coming up</div>
+    <div style="background: #FFFBF5; border-radius: 20px; padding: 4px 16px; display: flex; flex-direction: column">
+      <sc-for list="{{upcoming}}" as="u" hint-placeholder-count="3">
+        <div style="display: flex; align-items: center; gap: 12px; min-height: 48px; border-bottom: {{u.line}}">
+          <span style="flex: none; width: 46px; text-align: center; padding: 4px 0; border-radius: 10px; background: {{u.tint}}; font-size: 12px; font-weight: 800; line-height: 1.15">{{u.day}}<br><span style="font-weight: 600">Dec</span></span>
+          <span style="flex: 1; font-size: 15px; font-weight: 600">{{u.label}}</span>
+          <span style="font-size: 15px; font-variant-numeric: tabular-nums">{{u.amt}}</span>
+        </div>
+      </sc-for>
+    </div>
+  </div>
+
+  <div style="display: flex; align-items: center; gap: 14px; background: #DCE5D0; border-radius: 20px; padding: 14px 16px">
+    <svg width="36" height="36" viewBox="0 0 26 26" aria-hidden="true"><path d="M2.5 21L10 9l4 6 2.5-3.5L23.5 21z" fill="#9DB08C" stroke="#5F6E52" stroke-width="1.3" stroke-linejoin="round"></path><path d="M10 9l1.8 2.9-1.8 1-1.8-1z" fill="#FFFFFF"></path><path d="M16.5 11.5V4.5" stroke="#8A5A3C" stroke-width="1.2"></path><path d="M16.5 4.5l4 1.5-4 1.5z" fill="#E8907A"></path></svg>
+    <div style="display: flex; flex-direction: column; gap: 1px">
+      <div style="font-size: 15px; font-weight: 800">5 days noted this week</div>
+      <div style="font-size: 13px; color: #4F5C45">Food spends are lower than last month.</div>
+    </div>
+  </div>
+
+  <div style="flex: 1"></div>
+
+  <div style="background: #FFFBF5; border-radius: 24px; padding: 14px; box-shadow: 0 2px 0 rgba(107,79,63,0.08), 0 10px 24px rgba(107,79,63,0.08); display: flex; flex-direction: column; gap: 10px">
+    <div style="display: flex; align-items: center; gap: 8px; font-size: 13px; color: #5F6E52">
+      <svg width="14" height="14" viewBox="0 0 13 13" aria-hidden="true"><path d="M2.5 6.8l2.6 2.6 5.4-6" fill="none" stroke="#5F6E52" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"></path></svg>
+      <span><b>Groceries ₹1,240</b> noted. Still ₹12,400 free.</span>
+    </div>
+    <div style="display: flex; gap: 8px; align-items: center">
+      <label for="spend" style="position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0)">What did you spend on?</label>
+      <input id="spend" type="text" placeholder="What did you spend on?" style="flex: 1; min-width: 0; height: 48px; box-sizing: border-box; padding: 0 16px; border-radius: 24px; border: 2px dashed #D9CBBB; background: #F6F0E7; font-size: 16px; color: #4A3B32">
+      <button type="button" aria-label="Note it" style="flex: none; width: 48px; height: 48px; border-radius: 24px; border: none; background: #6B4F3F; display: flex; align-items: center; justify-content: center; cursor: pointer; box-shadow: 0 3px 0 #4A3B32">
+        <svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true"><path d="M10 15V5M5 9.5L10 4.5l5 5" fill="none" stroke="#FFFBF5" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"></path></svg>
+      </button>
+    </div>
+    <div style="display: flex; gap: 8px; flex-wrap: wrap">
+      <button type="button" style="height: 34px; padding: 0 12px; border-radius: 17px; border: none; background: #DCE5D0; font-size: 13px; font-weight: 600; color: #4A3B32">chai 30</button>
+      <button type="button" style="height: 34px; padding: 0 12px; border-radius: 17px; border: none; background: #F6D9C8; font-size: 13px; font-weight: 600; color: #4A3B32">auto 120</button>
+      <button type="button" style="height: 34px; padding: 0 12px; border-radius: 17px; border: none; background: #E3DBF0; font-size: 13px; font-weight: 600; color: #4A3B32">dinner with Riya 860</button>
+    </div>
+  </div>
+
+  <nav style="display: flex; justify-content: space-around; padding-top: 2px" aria-label="Main">
+    <a href="#" style="display: flex; flex-direction: column; align-items: center; gap: 2px; min-width: 64px; padding: 6px 0; font-size: 12px; font-weight: 800; text-decoration: none; color: #4A3B32">
+      <svg width="22" height="22" viewBox="0 0 26 26" aria-hidden="true"><path d="M4 12L13 4l9 8" fill="#E8907A" stroke="#6B4F3F" stroke-width="1.6" stroke-linejoin="round"></path><path d="M6 11v10h14V11" fill="#FBEFE2" stroke="#6B4F3F" stroke-width="1.6" stroke-linejoin="round"></path></svg>Home</a>
+    <a href="#" style="display: flex; flex-direction: column; align-items: center; gap: 2px; min-width: 64px; padding: 6px 0; font-size: 12px; font-weight: 600; text-decoration: none; color: #75645A">
+      <svg width="22" height="22" viewBox="0 0 22 22" aria-hidden="true"><g fill="none" stroke="#75645A" stroke-width="1.6" stroke-linecap="round"><rect x="4" y="3" width="14" height="16" rx="3"></rect><path d="M8 8h6M8 12h6M8 16h3"></path></g></svg>Notebook</a>
+    <a href="#" style="display: flex; flex-direction: column; align-items: center; gap: 2px; min-width: 64px; padding: 6px 0; font-size: 12px; font-weight: 600; text-decoration: none; color: #75645A">
+      <svg width="22" height="22" viewBox="0 0 22 22" aria-hidden="true"><g fill="none" stroke="#75645A" stroke-width="1.6" stroke-linecap="round"><rect x="3" y="3" width="16" height="16" rx="3"></rect><path d="M3 9h16M9 3v16"></path></g></svg>Sheets</a>
+  </nav>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":1000}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const upcoming = [
+      { day: '8', label: 'Electricity', amt: '₹1,800', tint: '#F5E6B8' },
+      { day: '12', label: 'HDFC card bill', amt: '₹14,200', tint: '#F6D9C8' },
+      { day: '15', label: 'Netflix', amt: '₹649', tint: '#E3DBF0' }
+    ].map((u, i, a) => ({ ...u, line: i < a.length - 1 ? '1px solid #EFE5D8' : 'none' }));
+    return {
+      handled: [
+        { label: 'Rent', amt: '₹25,000', tint: '#F6D9C8' },
+        { label: 'Home loan EMI', amt: '₹7,500', tint: '#F5E6B8' },
+        { label: 'SIP', amt: '₹5,000', tint: '#D6E6EE' }
+      ],
+      upcoming
+    };
+  }
+}
+</script>
+</body>
+</html>

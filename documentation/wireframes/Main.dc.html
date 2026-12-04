@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>How should money feel</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;600;700;800&family=Caveat:wght@500;700&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#6B4F3F}a:hover{color:#4A3B32}
+button{font-family:inherit}
+</style>
+</helmet>
+<div style="width: 390px; height: 900px; box-sizing: border-box; padding: 28px 22px 26px; background: #F6F0E7; font-family: 'Nunito', system-ui, sans-serif; color: #4A3B32; display: flex; flex-direction: column; gap: 18px; overflow: hidden">
+  <div style="display: flex; justify-content: space-between; align-items: center">
+    <div style="font-weight: 800; font-size: 17px; letter-spacing: -0.01em">PlannedOut</div>
+    <div style="display: flex; gap: 6px; align-items: center" aria-label="Step 1 of 2">
+      <span style="width: 22px; height: 6px; border-radius: 6px; background: #6B4F3F"></span>
+      <span style="width: 6px; height: 6px; border-radius: 6px; background: #D9CBBB"></span>
+    </div>
+  </div>
+
+  <div style="display: flex; flex-direction: column; gap: 8px; position: relative">
+    <div style="font-family: 'Caveat', cursive; font-size: 24px; color: #9A6B4F; transform: rotate(-2deg); width: fit-content">hey, welcome in</div>
+    <h1 style="margin: 0; font-size: 25px; line-height: 1.2; font-weight: 800; letter-spacing: -0.015em">What would make money feel calmer for you?</h1>
+    <p style="margin: 0; font-size: 15px; color: #75645A">Pick up to 3. We'll set things up around them.</p>
+  </div>
+
+  <div style="display: flex; flex-direction: column; gap: 11px">
+    <sc-for list="{{feelings}}" as="f" hint-placeholder-count="5">
+      <button type="button" onClick="{{f.pick}}" aria-pressed="{{f.pressed}}" style="display: flex; align-items: center; gap: 14px; width: 100%; min-height: 62px; padding: 10px 14px 10px 10px; border-radius: 20px; border: 2px solid {{f.border}}; background: {{f.bg}}; box-shadow: 0 2px 0 rgba(107,79,63,0.08), 0 6px 14px rgba(107,79,63,0.06); cursor: pointer; text-align: left; color: #4A3B32">
+        <span style="flex: none; width: 42px; height: 42px; border-radius: 14px; background: {{f.tint}}; display: flex; align-items: center; justify-content: center">
+          <sc-if value="{{f.isSun}}" hint-placeholder-val="{{false}}">
+            <svg width="26" height="26" viewBox="0 0 26 26" aria-hidden="true"><circle cx="13" cy="13" r="6" fill="#F2C46B" stroke="#8A5A3C" stroke-width="1.4"></circle><g stroke="#8A5A3C" stroke-width="1.6" stroke-linecap="round"><path d="M13 2.5v3"></path><path d="M13 20.5v3"></path><path d="M2.5 13h3"></path><path d="M20.5 13h3"></path><path d="M5.6 5.6l2 2"></path><path d="M18.4 18.4l2 2"></path><path d="M20.4 5.6l-2 2"></path><path d="M7.6 18.4l-2 2"></path></g></svg>
+          </sc-if>
+          <sc-if value="{{f.isCoins}}" hint-placeholder-val="{{false}}">
+            <svg width="26" height="26" viewBox="0 0 26 26" aria-hidden="true"><ellipse cx="13" cy="19" rx="8" ry="3" fill="#E7B862" stroke="#8A5A3C" stroke-width="1.4"></ellipse><path d="M5 15v4c0 1.7 3.6 3 8 3s8-1.3 8-3v-4" fill="#E7B862" stroke="#8A5A3C" stroke-width="1.4"></path><ellipse cx="13" cy="15" rx="8" ry="3" fill="#F2CD80" stroke="#8A5A3C" stroke-width="1.4"></ellipse><ellipse cx="13" cy="9" rx="8" ry="3" fill="#F2CD80" stroke="#8A5A3C" stroke-width="1.4"></ellipse><path d="M5 9v3c0 1.7 3.6 3 8 3s8-1.3 8-3V9" fill="none" stroke="#8A5A3C" stroke-width="1.4"></path></svg>
+          </sc-if>
+          <sc-if value="{{f.isHouse}}" hint-placeholder-val="{{false}}">
+            <svg width="26" height="26" viewBox="0 0 26 26" aria-hidden="true"><path d="M4 12L13 4l9 8" fill="#E8907A" stroke="#8A5A3C" stroke-width="1.5" stroke-linejoin="round"></path><path d="M6 11v10h14V11" fill="#FBEFE2" stroke="#8A5A3C" stroke-width="1.5" stroke-linejoin="round"></path><rect x="11" y="15" width="4" height="6" rx="1" fill="#C98A6A" stroke="#8A5A3C" stroke-width="1.2"></rect></svg>
+          </sc-if>
+          <sc-if value="{{f.isMountain}}" hint-placeholder-val="{{false}}">
+            <svg width="26" height="26" viewBox="0 0 26 26" aria-hidden="true"><path d="M2.5 21L10 9l4 6 2.5-3.5L23.5 21z" fill="#9DB08C" stroke="#5F6E52" stroke-width="1.4" stroke-linejoin="round"></path><path d="M10 9l1.8 2.9-1.8 1-1.8-1z" fill="#FFFFFF"></path><path d="M16.5 11.5V4.5" stroke="#8A5A3C" stroke-width="1.3"></path><path d="M16.5 4.5l4 1.5-4 1.5z" fill="#E8907A"></path></svg>
+          </sc-if>
+          <sc-if value="{{f.isLeaf}}" hint-placeholder-val="{{false}}">
+            <svg width="26" height="26" viewBox="0 0 26 26" aria-hidden="true"><path d="M5 21c0-9 6-15 16-16-1 10-7 16-16 16z" fill="#A9C4D4" stroke="#55707F" stroke-width="1.4" stroke-linejoin="round"></path><path d="M5 21l9-9" stroke="#55707F" stroke-width="1.4" stroke-linecap="round"></path></svg>
+          </sc-if>
+        </span>
+        <span style="flex: 1; display: flex; flex-direction: column; gap: 1px">
+          <span style="font-size: 16px; font-weight: 700">{{f.title}}</span>
+          <span style="font-size: 13px; color: #75645A">{{f.sub}}</span>
+        </span>
+        <span style="flex: none; width: 24px; height: 24px; border-radius: 12px; border: 2px solid {{f.checkBorder}}; background: {{f.checkBg}}; display: flex; align-items: center; justify-content: center">
+          <sc-if value="{{f.selected}}" hint-placeholder-val="{{false}}">
+            <svg width="13" height="13" viewBox="0 0 13 13" aria-hidden="true"><path d="M2.5 6.8l2.6 2.6 5.4-6" fill="none" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"></path></svg>
+          </sc-if>
+        </span>
+      </button>
+    </sc-for>
+  </div>
+
+  <div style="flex: 1"></div>
+
+  <div style="font-family: 'Caveat', cursive; font-size: 22px; line-height: 1.15; color: #8A6A55; text-align: center">no budgets to fail.<br>just a clearer picture.</div>
+
+  <div style="display: flex; flex-direction: column; gap: 6px; align-items: stretch">
+    <a href="Home.dc.html" style="display: flex; align-items: center; justify-content: center; height: 54px; border-radius: 27px; background: #6B4F3F; color: #FFFBF5; font-weight: 800; font-size: 16px; text-decoration: none; box-shadow: 0 3px 0 #4A3B32">{{cta}}</a>
+    <a href="Home.dc.html" style="display: flex; align-items: center; justify-content: center; height: 40px; font-size: 14px; font-weight: 600; text-decoration: none">Skip for now</a>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":900}}'>
+class Component extends DCLogic {
+  constructor(p) { super(p); this.state = { picked: ['bills', 'spend'] }; }
+  renderVals() {
+    const list = [
+      { id: 'bills', title: 'No surprise bills', sub: 'Rent, EMIs, yearly bills ahead', icon: 'house', tint: '#F6D9C8' },
+      { id: 'spend', title: 'Know what I can spend', sub: 'One clear number till payday', icon: 'coins', tint: '#F5E6B8' },
+      { id: 'savings', title: 'Stop dipping into savings', sub: 'Keep my cushion untouched', icon: 'leaf', tint: '#D6E6EE' },
+      { id: 'goal', title: 'Save for something', sub: 'A trip, a gadget, a fund', icon: 'mountain', tint: '#DCE5D0' },
+      { id: 'see', title: 'Just see where it goes', sub: 'Start noting, no setup', icon: 'sun', tint: '#FBE7C2' }
+    ];
+    const picked = this.state.picked;
+    const feelings = list.map((f) => {
+      const sel = picked.indexOf(f.id) >= 0;
+      return {
+        ...f,
+        selected: sel,
+        pressed: sel ? 'true' : 'false',
+        isSun: f.icon === 'sun', isCoins: f.icon === 'coins', isHouse: f.icon === 'house', isMountain: f.icon === 'mountain', isLeaf: f.icon === 'leaf',
+        bg: sel ? '#FFFBF5' : 'rgba(255,251,245,0.55)',
+        border: sel ? '#6B4F3F' : 'transparent',
+        checkBg: sel ? '#6B4F3F' : 'transparent',
+        checkBorder: sel ? '#6B4F3F' : '#CDBBA8',
+        pick: () => {
+          const cur = this.state.picked;
+          if (cur.indexOf(f.id) >= 0) this.setState({ picked: cur.filter((x) => x !== f.id) });
+          else if (cur.length < 3) this.setState({ picked: cur.concat([f.id]) });
+        }
+      };
+    });
+    return { feelings, cta: picked.length ? 'Continue with ' + picked.length + ' picked' : 'Continue' };
+  }
+}
+</script>
+</body>
+</html>

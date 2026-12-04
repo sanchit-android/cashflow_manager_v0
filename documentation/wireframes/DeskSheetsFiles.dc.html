@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Sheets files</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;600;700;800&family=Caveat:wght@500;700&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#6B4F3F}a:hover{color:#4A3B32}
+button,input{font-family:inherit;color:#4A3B32}
+</style>
+</helmet>
+<div style="width: 100%; height: 900px; box-sizing: border-box; background: #F6F0E7; font-family: 'Nunito', system-ui, sans-serif; color: #4A3B32; display: flex; flex-direction: column; overflow: hidden">
+<header style="display: flex; flex-wrap: wrap; align-items: center; gap: 20px; padding: 14px 24px; border-bottom: 1px solid #E6DACB">
+<div style="font-weight: 800; font-size: 18px">PlannedOut</div>
+<nav aria-label="Main" style="display: flex; gap: 4px">
+<a href="DeskHome.dc.html" style="padding: 8px 16px; border-radius: 999px; font-weight: 700; font-size: 14px; text-decoration: none">Home</a>
+<a href="DeskLedger.dc.html" style="padding: 8px 16px; border-radius: 999px; font-weight: 700; font-size: 14px; text-decoration: none">Notebook</a>
+<a href="DeskReview.dc.html" style="padding: 8px 16px; border-radius: 999px; font-weight: 700; font-size: 14px; text-decoration: none">Review</a>
+<a href="#" style="padding: 8px 16px; border-radius: 999px; font-weight: 700; font-size: 14px; text-decoration: none">Plan</a>
+<a href="DeskSheetsFiles.dc.html" style="padding: 8px 16px; border-radius: 999px; background: #6B4F3F; color: #FFFBF5; font-weight: 800; font-size: 14px; text-decoration: none">Sheets</a>
+</nav>
+
+<div style="flex: 1"></div>
+<div style="display: flex; align-items: center; gap: 8px; width: 300px; height: 40px; box-sizing: border-box; padding: 0 14px; border-radius: 20px; background: #FFFBF5; border: 1px solid #E6DACB; font-size: 14px; color: #8A786C">Ask, log or go… <span style="margin-left: auto; font-size: 12px">⌘K</span></div>
+<button type="button" aria-label="Account menu" style="width: 40px; height: 40px; border-radius: 20px; border: none; background: #E3DBF0; font-weight: 800">A</button>
+</header>
+<main style="flex: 1; min-height: 0; overflow: auto; display: flex; flex-direction: column; gap: 22px; padding: 24px 32px">
+  <div style="display: flex; flex-wrap: wrap; align-items: flex-end; gap: 16px">
+    <div style="display: flex; flex-direction: column; gap: 4px">
+      <div style="font-size: 26px; font-weight: 800">Sheets</div>
+      <div style="font-size: 15px; color: #75645A">Every Excel function, always saved, encrypted on your device. Not even we can read them.</div>
+    </div>
+    <div style="flex: 1"></div>
+    <div style="font-size: 13px; color: #75645A">Free plan · 1 workbook · 1 tab</div>
+  </div>
+
+  <div style="display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 16px">
+    <section style="grid-column: span 7; display: flex; flex-direction: column; gap: 12px">
+      <div style="font-size: 15px; font-weight: 800">Your workbooks</div>
+      <div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px">
+        <a href="DeskSheetsEditor.dc.html" style="display: flex; flex-direction: column; gap: 8px; padding: 18px; border-radius: 20px; background: #FFFBF5; text-decoration: none; color: #4A3B32; box-shadow: 0 2px 0 rgba(107,79,63,0.06), 0 8px 18px rgba(107,79,63,0.06)">
+          <div style="height: 96px; border-radius: 12px; background: #F6D9C8"></div>
+          <div style="font-size: 16px; font-weight: 800">Family emergency file</div>
+          <div style="font-size: 13px; color: #75645A">1 tab · edited 2 hours ago · Saved ✓</div>
+        </a>
+        <button type="button" style="display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; padding: 18px; border-radius: 20px; border: 2px dashed #D9CBBB; background: transparent; cursor: pointer">
+          <span style="font-size: 28px; font-weight: 800; color: #8A786C">＋</span>
+          <span style="font-size: 15px; font-weight: 800">New workbook</span>
+          <span style="padding: 3px 10px; border-radius: 999px; background: #F5E6B8; font-size: 12px; font-weight: 800">Pro</span>
+        </button>
+      </div>
+    </section>
+    <section style="grid-column: span 5; display: flex; flex-direction: column; gap: 12px">
+      <div style="font-size: 15px; font-weight: 800">Bring your Excel here</div>
+      <div style="flex: 1; min-height: 190px; border-radius: 20px; border: 2px dashed #CDBBA8; background: #FBF6EE; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; text-align: center; padding: 20px">
+        <svg width="40" height="40" viewBox="0 0 24 24" aria-hidden="true"><g fill="none" stroke="#8A6A55" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 15V4"></path><path d="M7.5 8.5L12 4l4.5 4.5"></path><path d="M4 15v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"></path></g></svg>
+        <div style="font-size: 16px; font-weight: 800">Drop a .xlsx or .csv here</div>
+        <div style="font-size: 13px; color: #75645A">Free: first tab of one file. Pro: whole workbooks, or a folder of files.</div>
+        <button type="button" style="height: 36px; padding: 0 16px; border-radius: 18px; border: none; background: #6B4F3F; color: #FFFBF5; font-size: 13px; font-weight: 800">Choose file</button>
+      </div>
+    </section>
+  </div>
+
+  <section style="display: flex; flex-direction: column; gap: 12px">
+    <div style="display: flex; align-items: baseline; gap: 12px"><div style="font-size: 15px; font-weight: 800">Start from a template</div><div style="font-size: 13px; color: #75645A">Filled with sample rows you can clear</div></div>
+    <div style="display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 14px">
+      <a href="DeskSheetsEditor.dc.html" style="display: flex; flex-direction: column; gap: 8px; padding: 16px; border-radius: 20px; background: #FFFBF5; text-decoration: none; color: #4A3B32; box-shadow: 0 2px 0 rgba(107,79,63,0.06)">
+  <div style="height: 64px; border-radius: 12px; background: #F6D9C8; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 3px; padding: 8px; box-sizing: border-box"><span style="background: rgba(255,251,245,0.7); border-radius: 3px"></span><span style="background: rgba(255,251,245,0.7); border-radius: 3px"></span><span style="background: rgba(255,251,245,0.7); border-radius: 3px"></span><span style="background: rgba(255,251,245,0.7); border-radius: 3px"></span><span style="background: rgba(255,251,245,0.5); border-radius: 3px"></span><span style="background: rgba(255,251,245,0.5); border-radius: 3px"></span><span style="background: rgba(255,251,245,0.5); border-radius: 3px"></span><span style="background: rgba(255,251,245,0.5); border-radius: 3px"></span></div>
+  <div style="font-size: 15px; font-weight: 800">Family emergency file</div>
+  <div style="font-size: 13px; color: #75645A">Accounts, policies, nominees</div>
+</a>
+      <a href="DeskSheetsEditor.dc.html" style="display: flex; flex-direction: column; gap: 8px; padding: 16px; border-radius: 20px; background: #FFFBF5; text-decoration: none; color: #4A3B32; box-shadow: 0 2px 0 rgba(107,79,63,0.06)">
+  <div style="height: 64px; border-radius: 12px; background: #E3DBF0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 3px; padding: 8px; box-sizing: border-box"><span style="background: rgba(255,251,245,0.7); border-radius: 3px"></span><span style="background: rgba(255,251,245,0.7); border-radius: 3px"></span><span style="background: rgba(255,251,245,0.7); border-radius: 3px"></span><span style="background: rgba(255,251,245,0.7); border-radius: 3px"></span><span style="background: rgba(255,251,245,0.5); border-radius: 3px"></span><span style="background: rgba(255,251,245,0.5); border-radius: 3px"></span><span style="background: rgba(255,251,245,0.5); border-radius: 3px"></span><span style="background: rgba(255,251,245,0.5); border-radius: 3px"></span></div>
+  <div style="font-size: 15px; font-weight: 800">Passwords & IDs</div>
+  <div style="font-size: 13px; color: #75645A">Secret cells stay masked</div>
+</a>
+      <a href="DeskSheetsEditor.dc.html" style="display: flex; flex-direction: column; gap: 8px; padding: 16px; border-radius: 20px; background: #FFFBF5; text-decoration: none; color: #4A3B32; box-shadow: 0 2px 0 rgba(107,79,63,0.06)">
+  <div style="height: 64px; border-radius: 12px; background: #F5E6B8; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 3px; padding: 8px; box-sizing: border-box"><span style="background: rgba(255,251,245,0.7); border-radius: 3px"></span><span style="background: rgba(255,251,245,0.7); border-radius: 3px"></span><span style="background: rgba(255,251,245,0.7); border-radius: 3px"></span><span style="background: rgba(255,251,245,0.7); border-radius: 3px"></span><span style="background: rgba(255,251,245,0.5); border-radius: 3px"></span><span style="background: rgba(255,251,245,0.5); border-radius: 3px"></span><span style="background: rgba(255,251,245,0.5); border-radius: 3px"></span><span style="background: rgba(255,251,245,0.5); border-radius: 3px"></span></div>
+  <div style="font-size: 15px; font-weight: 800">Net worth</div>
+  <div style="font-size: 13px; color: #75645A">FDs, funds, gold, property</div>
+</a>
+      <a href="DeskSheetsEditor.dc.html" style="display: flex; flex-direction: column; gap: 8px; padding: 16px; border-radius: 20px; background: #FFFBF5; text-decoration: none; color: #4A3B32; box-shadow: 0 2px 0 rgba(107,79,63,0.06)">
+  <div style="height: 64px; border-radius: 12px; background: #DCE5D0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 3px; padding: 8px; box-sizing: border-box"><span style="background: rgba(255,251,245,0.7); border-radius: 3px"></span><span style="background: rgba(255,251,245,0.7); border-radius: 3px"></span><span style="background: rgba(255,251,245,0.7); border-radius: 3px"></span><span style="background: rgba(255,251,245,0.7); border-radius: 3px"></span><span style="background: rgba(255,251,245,0.5); border-radius: 3px"></span><span style="background: rgba(255,251,245,0.5); border-radius: 3px"></span><span style="background: rgba(255,251,245,0.5); border-radius: 3px"></span><span style="background: rgba(255,251,245,0.5); border-radius: 3px"></span></div>
+  <div style="font-size: 15px; font-weight: 800">Rent ledger</div>
+  <div style="font-size: 13px; color: #75645A">Tenant, deposit, receipts</div>
+</a>
+      <a href="DeskSheetsEditor.dc.html" style="display: flex; flex-direction: column; gap: 8px; padding: 16px; border-radius: 20px; background: #FFFBF5; text-decoration: none; color: #4A3B32; box-shadow: 0 2px 0 rgba(107,79,63,0.06)">
+  <div style="height: 64px; border-radius: 12px; background: #D6E6EE; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 3px; padding: 8px; box-sizing: border-box"><span style="background: rgba(255,251,245,0.7); border-radius: 3px"></span><span style="background: rgba(255,251,245,0.7); border-radius: 3px"></span><span style="background: rgba(255,251,245,0.7); border-radius: 3px"></span><span style="background: rgba(255,251,245,0.7); border-radius: 3px"></span><span style="background: rgba(255,251,245,0.5); border-radius: 3px"></span><span style="background: rgba(255,251,245,0.5); border-radius: 3px"></span><span style="background: rgba(255,251,245,0.5); border-radius: 3px"></span><span style="background: rgba(255,251,245,0.5); border-radius: 3px"></span></div>
+  <div style="font-size: 15px; font-weight: 800">Trip planner</div>
+  <div style="font-size: 13px; color: #75645A">Budget, bookings, packing</div>
+</a>
+      <a href="DeskSheetsEditor.dc.html" style="display: flex; flex-direction: column; gap: 8px; padding: 16px; border-radius: 20px; background: #FFFBF5; text-decoration: none; color: #4A3B32; box-shadow: 0 2px 0 rgba(107,79,63,0.06)">
+  <div style="height: 64px; border-radius: 12px; background: #EDE3D6; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 3px; padding: 8px; box-sizing: border-box"><span style="background: rgba(255,251,245,0.7); border-radius: 3px"></span><span style="background: rgba(255,251,245,0.7); border-radius: 3px"></span><span style="background: rgba(255,251,245,0.7); border-radius: 3px"></span><span style="background: rgba(255,251,245,0.7); border-radius: 3px"></span><span style="background: rgba(255,251,245,0.5); border-radius: 3px"></span><span style="background: rgba(255,251,245,0.5); border-radius: 3px"></span><span style="background: rgba(255,251,245,0.5); border-radius: 3px"></span><span style="background: rgba(255,251,245,0.5); border-radius: 3px"></span></div>
+  <div style="font-size: 15px; font-weight: 800">Blank</div>
+  <div style="font-size: 13px; color: #75645A">An empty grid</div>
+</a>
+    </div>
+  </section>
+
+  <div style="display: flex; align-items: center; gap: 16px; padding: 14px 20px; border-radius: 18px; background: #FFFBF5; font-size: 14px">
+    <span style="font-family: 'Caveat', cursive; font-size: 22px; color: #8A6A55">founding member</span>
+    <span>Unlimited workbooks and tabs, formulas across tabs, 90-day history, family sharing. <b>$9.99 once</b> (₹ price in India).</span>
+    <div style="flex: 1"></div>
+    <a href="#" style="font-weight: 800">See Pro</a>
+  </div>
+</main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":900}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

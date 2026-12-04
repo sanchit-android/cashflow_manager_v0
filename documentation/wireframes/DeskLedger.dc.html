@@ -1,0 +1,137 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Desktop Notebook</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;600;700;800&family=Caveat:wght@500;700&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#6B4F3F}a:hover{color:#4A3B32}
+button,input{font-family:inherit;color:#4A3B32}
+</style>
+</helmet>
+<div style="width: 100%; height: 900px; box-sizing: border-box; background: #F6F0E7; font-family: 'Nunito', system-ui, sans-serif; color: #4A3B32; display: flex; flex-direction: column; overflow: hidden">
+<header style="display: flex; flex-wrap: wrap; align-items: center; gap: 20px; padding: 14px 24px; border-bottom: 1px solid #E6DACB">
+<div style="font-weight: 800; font-size: 18px">PlannedOut</div>
+<nav aria-label="Main" style="display: flex; gap: 4px">
+<a href="DeskHome.dc.html" style="padding: 8px 16px; border-radius: 999px; font-weight: 700; font-size: 14px; text-decoration: none">Home</a>
+<a href="DeskLedger.dc.html" style="padding: 8px 16px; border-radius: 999px; background: #6B4F3F; color: #FFFBF5; font-weight: 800; font-size: 14px; text-decoration: none">Notebook</a>
+<a href="DeskReview.dc.html" style="padding: 8px 16px; border-radius: 999px; font-weight: 700; font-size: 14px; text-decoration: none">Review</a>
+<a href="#" style="padding: 8px 16px; border-radius: 999px; font-weight: 700; font-size: 14px; text-decoration: none">Plan</a>
+<a href="DeskSheetsFiles.dc.html" style="padding: 8px 16px; border-radius: 999px; font-weight: 700; font-size: 14px; text-decoration: none">Sheets</a>
+</nav>
+<div style="font-size: 14px; font-weight: 700; color: #75645A">‹ 1 Dec – 30 Dec ›</div>
+<div style="flex: 1"></div>
+<div style="display: flex; align-items: center; gap: 8px; width: 300px; height: 40px; box-sizing: border-box; padding: 0 14px; border-radius: 20px; background: #FFFBF5; border: 1px solid #E6DACB; font-size: 14px; color: #8A786C">Ask, log or go… <span style="margin-left: auto; font-size: 12px">⌘K</span></div>
+<button type="button" aria-label="Account menu" style="width: 40px; height: 40px; border-radius: 20px; border: none; background: #E3DBF0; font-weight: 800">A</button>
+</header>
+<div style="flex: 1; min-height: 0; display: flex">
+<main style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 14px; padding: 20px 24px">
+  <div style="display: flex; flex-wrap: wrap; align-items: center; gap: 10px">
+    <div style="font-size: 22px; font-weight: 800; margin-right: 8px">Notebook</div>
+    <div role="group" aria-label="Period" style="display: flex; background: #EDE3D6; border-radius: 999px; padding: 3px">
+      <button type="button" style="height: 32px; padding: 0 14px; border-radius: 999px; border: none; background: #FFFBF5; font-size: 13px; font-weight: 800">This cycle</button>
+      <button type="button" style="height: 32px; padding: 0 14px; border-radius: 999px; border: none; background: transparent; font-size: 13px">Quarter</button>
+      <button type="button" style="height: 32px; padding: 0 14px; border-radius: 999px; border: none; background: transparent; font-size: 13px">Year</button>
+      <button type="button" style="height: 32px; padding: 0 14px; border-radius: 999px; border: none; background: transparent; font-size: 13px">Custom</button>
+    </div>
+    <button type="button" style="height: 36px; padding: 0 14px; border-radius: 18px; border: 1px solid #E6DACB; background: #FFFBF5; font-size: 13px; font-weight: 700">All accounts ▾</button>
+    <button type="button" style="height: 36px; padding: 0 14px; border-radius: 18px; border: 1px solid #E6DACB; background: #FFFBF5; font-size: 13px">Category ▾</button>
+    <button type="button" style="height: 36px; padding: 0 14px; border-radius: 18px; border: 1px solid #E6DACB; background: #FFFBF5; font-size: 13px">Kind ▾</button>
+    <div style="display: flex; align-items: center; width: 220px; height: 36px; box-sizing: border-box; padding: 0 14px; border-radius: 18px; border: 1px solid #E6DACB; background: #FFFBF5; font-size: 13px; color: #8A786C">Search notes…</div>
+    <div style="flex: 1"></div>
+    <div style="position: relative">
+      <button type="button" style="height: 40px; padding: 0 18px; border-radius: 20px; border: none; background: #6B4F3F; color: #FFFBF5; font-size: 14px; font-weight: 800; box-shadow: 0 3px 0 #4A3B32">＋ New ▾</button>
+      <div style="position: absolute; right: 0; top: 48px; z-index: 2; width: 220px; background: #FFFBF5; border-radius: 16px; box-shadow: 0 12px 30px rgba(74,59,50,0.18); padding: 6px; display: flex; flex-direction: column">
+        <a href="#" style="padding: 10px 12px; border-radius: 10px; font-size: 14px; text-decoration: none; color: #4A3B32">New row</a>
+        <a href="#" style="padding: 10px 12px; border-radius: 10px; font-size: 14px; text-decoration: none; color: #4A3B32">Paste from Excel</a>
+        <a href="#" style="padding: 10px 12px; border-radius: 10px; font-size: 14px; text-decoration: none; color: #4A3B32">Import file (.xlsx, .csv)</a>
+        <a href="#" style="padding: 10px 12px; border-radius: 10px; font-size: 14px; text-decoration: none; color: #4A3B32">Mark card billed</a>
+      </div>
+    </div>
+  </div>
+
+  <div style="display: flex; align-items: center; gap: 12px; padding: 10px 16px; border-radius: 16px; background: #4A3B32; color: #FFFBF5; font-size: 14px">
+    <b>2 selected · ₹1,360</b>
+    <button type="button" style="height: 32px; padding: 0 12px; border-radius: 16px; border: none; background: #6B5446; color: #FFFBF5; font-size: 13px">Set category ▾</button>
+    <button type="button" style="height: 32px; padding: 0 12px; border-radius: 16px; border: none; background: #6B5446; color: #FFFBF5; font-size: 13px">Set kind ▾</button>
+    <button type="button" style="height: 32px; padding: 0 12px; border-radius: 16px; border: none; background: #6B5446; color: #FFFBF5; font-size: 13px">Move to account ▾</button>
+    <div style="flex: 1"></div>
+    <button type="button" style="height: 32px; padding: 0 12px; border-radius: 16px; border: none; background: transparent; color: #F6D9C8; font-size: 13px">Delete</button>
+  </div>
+
+  <section style="flex: 1; min-height: 0; background: #FFFBF5; border-radius: 24px; display: flex; flex-direction: column; overflow: hidden">
+    <div style="display: grid; grid-template-columns: 40px 90px minmax(0, 1fr) 130px 140px 120px 130px; gap: 12px; align-items: center; padding: 0 18px; min-height: 40px; border-bottom: 1px solid #EFE5D8; font-size: 12px; font-weight: 800; color: #75645A; text-transform: uppercase; letter-spacing: 0.04em">
+      <span></span><span>Date</span><span>Note</span><span>Account</span><span>Category</span><span>Kind</span><span style="text-align: right">Amount</span>
+    </div>
+    <div style="flex: 1; min-height: 0; overflow: auto">
+      <sc-for list="{{items}}" as="it" hint-placeholder-count="10">
+        <sc-if value="{{it.isDay}}" hint-placeholder-val="{{false}}">
+          <div style="display: flex; justify-content: space-between; padding: 14px 18px 6px; font-family: 'Caveat', cursive; font-size: 21px; color: #8A6A55">
+            <span>{{it.day}}</span><span style="font-family: 'Nunito', sans-serif; font-size: 12px; color: #75645A">{{it.total}}</span>
+          </div>
+        </sc-if>
+        <sc-if value="{{it.isRow}}" hint-placeholder-val="{{true}}">
+          <div style="display: grid; grid-template-columns: 40px 90px minmax(0, 1fr) 130px 140px 120px 130px; gap: 12px; align-items: center; padding: 0 18px; min-height: 42px; border-bottom: 1px solid #F3EBE0; font-size: 14px; background: {{it.bg}}">
+            <span style="width: 18px; height: 18px; border-radius: 5px; border: 2px solid {{it.box}}; background: {{it.boxFill}}; box-sizing: border-box"></span>
+            <span style="color: #75645A">{{it.date}}</span>
+            <span style="font-weight: 600">{{it.desc}}</span>
+            <span style="color: #75645A">{{it.acct}}</span>
+            <span><span style="padding: 3px 10px; border-radius: 999px; background: {{it.tint}}; font-size: 12px; font-weight: 700">{{it.cat}}</span></span>
+            <span style="color: #75645A; font-size: 13px">{{it.kind}}</span>
+            <span style="text-align: right; font-variant-numeric: tabular-nums; font-weight: 700; color: {{it.color}}">{{it.amt}}</span>
+          </div>
+        </sc-if>
+      </sc-for>
+    </div>
+    <div style="display: flex; align-items: center; gap: 12px; padding: 10px 18px; border-top: 1px solid #EFE5D8; background: #FBF6EE">
+      <span style="font-size: 13px; color: #75645A; width: 142px; padding-left: 52px; box-sizing: border-box">2 Dec</span>
+      <label for="lg-entry" style="position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0)">New entry</label>
+      <input id="lg-entry" type="text" placeholder="Type a note and amount… e.g. petrol 1800 hdfc" style="flex: 1; height: 40px; padding: 0 14px; border-radius: 20px; border: 2px dashed #D9CBBB; background: #F6F0E7; font-size: 14px">
+      <span style="font-size: 12px; color: #75645A">Enter saves · ? for shortcuts</span>
+    </div>
+    <div style="display: flex; flex-wrap: wrap; gap: 24px; padding: 12px 18px; border-top: 1px solid #EFE5D8; font-size: 13px; color: #75645A">
+      <span>All accounts</span><span>Started with <b style="color: #4A3B32">₹84,200</b></span><span>In <b style="color: #4F6B3F">₹1,00,500</b></span><span>Out <b style="color: #4A3B32">₹36,380</b></span><span>Invested <b style="color: #4A3B32">₹5,000</b></span><span>Now <b style="color: #4A3B32">₹1,43,320</b></span>
+    </div>
+  </section>
+</main>
+<aside aria-label="Assistant (collapsed)" style="width: 56px; flex: none; border-left: 1px solid #E6DACB; background: #FBF6EE; display: flex; flex-direction: column; align-items: center; padding-top: 20px; gap: 12px">
+  <button type="button" aria-label="Open assistant" style="width: 40px; height: 40px; border-radius: 20px; border: none; background: #F5E6B8; font-weight: 800; font-size: 16px">✦</button>
+</aside>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":900}}'>
+class Component extends DCLogic {
+renderVals() {
+  const t = { Food: '#DCE5D0', Bills: '#F6D9C8', Income: '#F5E6B8', Travel: '#D6E6EE', Savings: '#D6E6EE', People: '#E3DBF0', Shopping: '#E3DBF0' };
+  const data = [
+    { day: 'Tuesday, 1 December', total: 'In ₹1,00,500 · Out ₹32,500 · Invested ₹5,000' },
+    ['1 Dec', 'Salary', 'Main', 'Income', 'Regular', '+₹1,00,500'],
+    ['1 Dec', 'Rent', 'Main', 'Bills', 'Commitment', '₹25,000'],
+    ['1 Dec', 'Home loan EMI', 'Main', 'Bills', 'Commitment', '₹7,500'],
+    ['1 Dec', 'SIP · index fund', 'Main', 'Savings', 'Investment', '₹5,000'],
+    { day: 'Wednesday, 2 December', total: 'Out ₹3,880' },
+    ['2 Dec', 'Groceries', 'HDFC card', 'Food', 'Regular', '₹1,240', 1],
+    ['2 Dec', 'Chai with team', 'Cash', 'Food', 'Regular', '₹120', 1],
+    ['2 Dec', 'Auto', 'Cash', 'Travel', 'Regular', '₹120'],
+    ['2 Dec', 'Birthday gift for Maa', 'HDFC card', 'People', 'Regular', '₹2,400']
+  ];
+  const items = data.map((r) => {
+    if (!Array.isArray(r)) return { isDay: true, isRow: false, day: r.day, total: r.total };
+    const sel = !!r[6];
+    return { isDay: false, isRow: true, date: r[0], desc: r[1], acct: r[2], cat: r[3], kind: r[4], amt: r[5], tint: t[r[3]],
+      color: r[5][0] === '+' ? '#4F6B3F' : '#4A3B32', bg: sel ? '#FBF1E4' : 'transparent',
+      box: sel ? '#6B4F3F' : '#D9CBBB', boxFill: sel ? '#6B4F3F' : 'transparent' };
+  });
+  return { items };
+}
+}
+</script>
+</body>
+</html>

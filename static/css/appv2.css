@@ -218,6 +218,57 @@
   .v2-pl2 { margin-left: 0; }
 }
 
+
+/* ---------- quiet wins + year card (phone wireframes 2 and 3) ---------- */
+.v2-win { display: flex; align-items: center; gap: 14px; background: var(--sage); border-radius: 20px; padding: 14px 16px; }
+.v2-win div { display: flex; flex-direction: column; gap: 1px; flex: 1; min-width: 0; }
+.v2-win b { font-size: 15px; font-weight: 800; } .v2-win span { font-size: 13px; color: #4F5C45; }
+.v2-yc-btn { height: 36px; padding: 0 14px; border: 0; background: var(--surface); font-size: 13px; font-weight: 800; color: var(--accent); white-space: nowrap; }
+.v2-modal-back { position: fixed; inset: 0; z-index: 120; background: rgba(74, 59, 50, .35); display: flex; align-items: center; justify-content: center; padding: 16px; }
+.v2-modal { position: relative; width: min(460px, 100%); max-height: 92dvh; overflow: auto; padding: 22px; margin: 0; }
+.v2-modal h2 { margin: 0 0 4px; font-size: 20px; font-weight: 800; }
+.v2-modal img { width: 100%; border-radius: 16px; margin: 12px 0; box-shadow: var(--lift); }
+.v2-x { position: absolute; right: 10px; top: 10px; width: 40px; height: 40px; border: 0; background: transparent; color: var(--muted); font-size: 16px; }
+.v2-dl { display: inline-flex; align-items: center; height: 44px; padding: 0 20px; border-radius: 22px; background: var(--accent); color: var(--accent-text) !important; font-weight: 800; text-decoration: none; box-shadow: 0 3px 0 #4A3B32; }
+
+/* ---------- Sheets in v2 (wireframes D4 and D5) ---------- */
+[data-ui="v2"] #root[data-view="sheets"] { padding: 20px 24px; }
+[data-ui="v2"] .sh-home h1 { font-size: 26px; font-weight: 800; }
+[data-ui="v2"] .sh-home h2 { font-size: 15px; font-weight: 800; }
+[data-ui="v2"] .sh-book, [data-ui="v2"] .sh-tpl { border: 0; border-radius: 20px; box-shadow: 0 2px 0 rgba(107, 79, 63, .06), 0 8px 18px rgba(107, 79, 63, .06); }
+[data-ui="v2"] .sh-thumb { background: var(--peach); height: 96px; border-radius: 12px; }
+[data-ui="v2"] .sh-book:nth-child(4n+2) .sh-thumb { background: var(--sky); } [data-ui="v2"] .sh-book:nth-child(4n+3) .sh-thumb { background: var(--sage); } [data-ui="v2"] .sh-book:nth-child(4n+4) .sh-thumb { background: var(--lavender); }
+[data-ui="v2"] .sh-new { border: 2px dashed #D9CBBB; border-radius: 20px; box-shadow: none; }
+[data-ui="v2"] .sh-pro { background: var(--butter); }
+[data-ui="v2"] .sh-drop { border-color: #CDBBA8; border-radius: 20px; background: var(--cream2); }
+[data-ui="v2"] .sh-founding { border-radius: 18px; box-shadow: none; }
+[data-ui="v2"] .sh-hand { font-family: var(--hand); font-size: 22px; color: #8A6A55; }
+[data-ui="v2"] .sh-bar { background: var(--cream2); margin: -20px -24px 0; padding: 12px 24px; border-bottom: 1px solid var(--border); }
+[data-ui="v2"] .sh-title { font-size: 18px; font-weight: 800; }
+[data-ui="v2"] .sh-bar #sh-export { height: 36px; padding: 0 14px; border: 1px solid var(--border); background: var(--surface); }
+[data-ui="v2"] .sh-tools { border-top: 0; border-bottom: 1px solid var(--border); margin: 0 -24px; padding: 8px 24px; }
+[data-ui="v2"] .sh-secret-btn { background: var(--lavender) !important; border-radius: 16px !important; font-weight: 700; }
+[data-ui="v2"] .sh-fbar { border-radius: 0; border-left: 0; border-right: 0; margin: 0 -24px; }
+[data-ui="v2"] .sh-gridhost { border-left: 0; border-right: 0; margin: 0 -24px; }
+[data-ui="v2"] .sh-tabs { border-left: 0; border-right: 0; border-radius: 0; margin: 0 -24px -20px; padding: 8px 24px; background: #F3EBE0; }
+[data-ui="v2"] .sh-tab.on { background: var(--surface); border-radius: 10px 10px 0 0; box-shadow: inset 0 -3px 0 #E8907A; }
+[data-ui="v2"] .sh-addtab { width: 34px; height: 34px; border: 2px solid var(--accent); }
+[data-ui="v2"] .sh-ed { height: calc(100dvh - 64px); }
+[data-ui="v2"] .sh-modal { border-radius: 22px; }
+[data-ui="v2"] .sh-modal-back { background: rgba(74, 59, 50, .3); }
+[data-ui="v2"] .sh-toast { background: var(--text); color: var(--surface); border-radius: 14px; }
+
+/* ---------- phone Home order (wireframe 2): hero, handled, wins, notebook; close card after ---------- */
+@media (max-width: 640px) {
+  .v2-home { gap: 14px; }
+  .v2-strip { display: contents; }
+  .v2-hero { order: 1; } .v2-pills { order: 2; } .v2-win { order: 3; } .v2-nb { order: 4; } .v2-close { order: 5; }
+  .v2-feel, #setup { order: 0; }
+  .v2-nb-head .v2-chip:not(.on) { display: none; }
+  .v2-win { flex-wrap: wrap; }
+  [data-ui="v2"] .sh-bar, [data-ui="v2"] .sh-tools, [data-ui="v2"] .sh-fbar, [data-ui="v2"] .sh-gridhost, [data-ui="v2"] .sh-tabs { margin-left: -14px; margin-right: -14px; }
+}
+
 /* Optional exact fonts: add nunito-variable.woff2 and caveat-variable.woff2 to static/fonts/, then add
    @font-face rules for "Nunito" (weight 400 900) and "Caveat" (weight 400 700) pointing at ../fonts/<file>.
    Never keep a url() here, even commented out: collectstatic's manifest storage scans comments and fails

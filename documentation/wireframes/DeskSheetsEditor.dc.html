@@ -1,0 +1,128 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Sheets editor</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;600;700;800&family=Caveat:wght@500;700&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#6B4F3F}a:hover{color:#4A3B32}
+button,input{font-family:inherit;color:#4A3B32}
+</style>
+</helmet>
+<div style="width: 100%; height: 900px; box-sizing: border-box; background: #F6F0E7; font-family: 'Nunito', system-ui, sans-serif; color: #4A3B32; display: flex; flex-direction: column; overflow: hidden">
+<header style="display: flex; flex-wrap: wrap; align-items: center; gap: 20px; padding: 14px 24px; border-bottom: 1px solid #E6DACB">
+<div style="font-weight: 800; font-size: 18px">PlannedOut</div>
+<nav aria-label="Main" style="display: flex; gap: 4px">
+<a href="DeskHome.dc.html" style="padding: 8px 16px; border-radius: 999px; font-weight: 700; font-size: 14px; text-decoration: none">Home</a>
+<a href="DeskLedger.dc.html" style="padding: 8px 16px; border-radius: 999px; font-weight: 700; font-size: 14px; text-decoration: none">Notebook</a>
+<a href="DeskReview.dc.html" style="padding: 8px 16px; border-radius: 999px; font-weight: 700; font-size: 14px; text-decoration: none">Review</a>
+<a href="#" style="padding: 8px 16px; border-radius: 999px; font-weight: 700; font-size: 14px; text-decoration: none">Plan</a>
+<a href="DeskSheetsFiles.dc.html" style="padding: 8px 16px; border-radius: 999px; background: #6B4F3F; color: #FFFBF5; font-weight: 800; font-size: 14px; text-decoration: none">Sheets</a>
+</nav>
+
+<div style="flex: 1"></div>
+<div style="display: flex; align-items: center; gap: 8px; width: 300px; height: 40px; box-sizing: border-box; padding: 0 14px; border-radius: 20px; background: #FFFBF5; border: 1px solid #E6DACB; font-size: 14px; color: #8A786C">Ask, log or go… <span style="margin-left: auto; font-size: 12px">⌘K</span></div>
+<button type="button" aria-label="Account menu" style="width: 40px; height: 40px; border-radius: 20px; border: none; background: #E3DBF0; font-weight: 800">A</button>
+</header>
+<div style="flex: 1; min-height: 0; display: flex; flex-direction: column; position: relative">
+  <div style="display: flex; flex-wrap: wrap; align-items: center; gap: 14px; padding: 12px 24px; border-bottom: 1px solid #E6DACB; background: #FBF6EE">
+    <a href="DeskSheetsFiles.dc.html" style="font-size: 13px; font-weight: 700">← All workbooks</a>
+    <div style="font-size: 18px; font-weight: 800">Family emergency file</div>
+    <span style="font-size: 12px; color: #4F6B3F; font-weight: 700">Saved ✓</span>
+    <span style="font-size: 12px; color: #75645A">End-to-end encrypted</span>
+    <div style="flex: 1"></div>
+    <button type="button" style="height: 36px; padding: 0 14px; border-radius: 18px; border: 1px solid #E6DACB; background: #FFFBF5; font-size: 13px">History</button>
+    <button type="button" style="height: 36px; padding: 0 14px; border-radius: 18px; border: 1px solid #E6DACB; background: #FFFBF5; font-size: 13px">Export ▾</button>
+    <button type="button" style="height: 36px; padding: 0 16px; border-radius: 18px; border: none; background: #6B4F3F; color: #FFFBF5; font-size: 13px; font-weight: 800">Share</button>
+  </div>
+  <div style="display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 8px 24px; border-bottom: 1px solid #E6DACB">
+    <button type="button" aria-label="Bold" style="width: 34px; height: 32px; border-radius: 8px; border: none; background: transparent; font-weight: 800">B</button>
+    <button type="button" aria-label="Italic" style="width: 34px; height: 32px; border-radius: 8px; border: none; background: transparent; font-style: italic">I</button>
+    <button type="button" aria-label="Rupee format" style="width: 34px; height: 32px; border-radius: 8px; border: none; background: transparent">₹</button>
+    <button type="button" aria-label="Percent" style="width: 34px; height: 32px; border-radius: 8px; border: none; background: transparent">%</button>
+    <span style="width: 1px; height: 20px; background: #E6DACB; margin: 0 6px"></span>
+    <button type="button" style="height: 32px; padding: 0 12px; border-radius: 16px; border: none; background: #E3DBF0; font-size: 13px; font-weight: 700">Make secret</button>
+    <button type="button" style="height: 32px; padding: 0 12px; border-radius: 8px; border: none; background: transparent; font-size: 13px">Sort ▾</button>
+    <button type="button" style="height: 32px; padding: 0 12px; border-radius: 8px; border: none; background: transparent; font-size: 13px">Filter</button>
+    <button type="button" style="height: 32px; padding: 0 12px; border-radius: 8px; border: none; background: transparent; font-size: 13px">Freeze ▾</button>
+  </div>
+  <div style="display: flex; align-items: center; gap: 0; border-bottom: 1px solid #E6DACB; background: #FFFBF5; font-size: 14px">
+    <span style="width: 70px; padding: 8px 12px; border-right: 1px solid #E6DACB; font-weight: 800; color: #75645A">F11</span>
+    <span style="padding: 8px 12px; color: #8A786C; font-style: italic">fx</span>
+    <span style="padding: 8px 4px; font-variant-numeric: tabular-nums">=SUM(F2:F5, F8)</span>
+  </div>
+
+  <div style="flex: 1; min-height: 0; overflow: auto; background: #FFFBF5">
+    <div style="display: grid; grid-template-columns: 44px 200px 150px 130px 150px 150px 140px minmax(160px, 1fr); position: sticky; top: 0; background: #F3EBE0; font-size: 12px; font-weight: 700; color: #75645A">
+      <span style="padding: 6px; border-right: 1px solid #E6DACB"></span>
+      <sc-for list="{{cols}}" as="c" hint-placeholder-count="7"><span style="padding: 6px 10px; border-right: 1px solid #E6DACB; text-align: center">{{c}}</span></sc-for>
+    </div>
+    <sc-for list="{{rows}}" as="r" hint-placeholder-count="14">
+      <div style="display: grid; grid-template-columns: 44px 200px 150px 130px 150px 150px 140px minmax(160px, 1fr); font-size: 14px">
+        <span style="padding: 0 6px; min-height: 34px; display: flex; align-items: center; justify-content: center; background: #F3EBE0; border-bottom: 1px solid #E6DACB; font-size: 12px; color: #75645A">{{r.n}}</span>
+        <sc-for list="{{r.cells}}" as="c" hint-placeholder-count="7">
+          <span style="padding: 0 10px; min-height: 34px; display: flex; align-items: center; justify-content: {{c.align}}; border-right: 1px solid #EFE5D8; border-bottom: 1px solid #EFE5D8; font-weight: {{c.weight}}; background: {{c.bg}}; outline: {{c.outline}}; outline-offset: -2px; color: {{c.color}}; font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden">{{c.v}}</span>
+        </sc-for>
+      </div>
+    </sc-for>
+  </div>
+
+  <div style="display: flex; align-items: center; gap: 6px; padding: 8px 24px; border-top: 1px solid #E6DACB; background: #F3EBE0">
+    <span style="padding: 7px 16px; border-radius: 10px 10px 0 0; background: #FFFBF5; font-size: 13px; font-weight: 800; border-bottom: 3px solid #E8907A">Accounts</span>
+    <button type="button" aria-label="Add a tab" style="width: 34px; height: 34px; border-radius: 17px; border: 2px solid #6B4F3F; background: #FFFBF5; font-size: 18px; font-weight: 800; color: #6B4F3F">＋</button>
+    <div style="flex: 1"></div>
+    <span style="font-size: 12px; color: #75645A">Sum ₹20,15,000 · Count 5</span>
+  </div>
+
+  <div role="dialog" aria-label="Need another tab?" style="position: absolute; left: 140px; bottom: 62px; width: 400px; background: #FFFBF5; border-radius: 22px; box-shadow: 0 18px 40px rgba(74,59,50,0.22); padding: 22px 22px 18px; display: flex; flex-direction: column; gap: 10px">
+    <div style="display: flex; align-items: center; gap: 10px">
+      <svg width="30" height="30" viewBox="0 0 26 26" aria-hidden="true"><path d="M2.5 21L10 9l4 6 2.5-3.5L23.5 21z" fill="#9DB08C" stroke="#5F6E52" stroke-width="1.3" stroke-linejoin="round"></path><path d="M16.5 11.5V4.5" stroke="#8A5A3C" stroke-width="1.2"></path><path d="M16.5 4.5l4 1.5-4 1.5z" fill="#E8907A"></path></svg>
+      <div style="font-size: 18px; font-weight: 800">Need another tab?</div>
+    </div>
+    <div style="font-size: 14px; line-height: 1.45">Your first workbook is free forever. Pro adds unlimited workbooks and tabs, formulas across tabs, 90-day history and family sharing.</div>
+    <div style="display: flex; align-items: baseline; gap: 8px"><span style="font-size: 24px; font-weight: 800">$9.99 once</span><span style="font-size: 13px; color: #75645A">yours for life · ₹ price shown in India</span></div>
+    <div style="display: flex; gap: 10px; margin-top: 4px">
+      <button type="button" style="flex: 1; height: 44px; border-radius: 22px; border: none; background: #6B4F3F; color: #FFFBF5; font-size: 15px; font-weight: 800; box-shadow: 0 3px 0 #4A3B32">Unlock</button>
+      <button type="button" style="height: 44px; padding: 0 18px; border-radius: 22px; border: none; background: #EDE3D6; font-size: 14px; font-weight: 700">Not now</button>
+    </div>
+    <div style="font-size: 12px; color: #75645A">Encrypted on your device. Only you and the people you share with can read your sheets.</div>
+  </div>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":900}}'>
+class Component extends DCLogic {
+renderVals() {
+  const cols = 'ABCDEFG'.split('');
+  const data = [
+    ['What', 'Where', 'Type', 'Number', 'Nominee', 'Value / cover', 'Notes'],
+    ['Salary account', 'HDFC Bank', 'Savings', '•••• 4417', 'Maa', '₹1,40,000', 'Net banking'],
+    ['Fixed deposit', 'SBI', 'FD', '•••• 2093', 'Maa', '₹5,00,000', 'Matures Aug 2027'],
+    ['Index fund', 'Zerodha Coin', 'Mutual fund', '•••• 8810', 'Maa', '₹3,25,000', 'SIP ₹5,000'],
+    ['PPF', 'Post office', 'PPF', '•••• 5521', 'Maa', '₹6,50,000', 'Passbook in locker'],
+    ['Term insurance', 'HDFC Life', 'Insurance', '•••• 7302', 'Maa', '₹1,00,00,000', 'Excluded from sum'],
+    ['Health insurance', 'Star Health', 'Insurance', '•••• 1188', '—', '₹10,00,000', 'Excluded from sum'],
+    ['Gold', 'Home locker', 'Gold', '—', '—', '₹4,00,000', 'Locker key: study drawer'],
+    ['Home loan', 'ICICI', 'Loan', '•••• 6640', '—', '₹18,00,000', 'Owed · EMI ₹7,500'],
+    ['', '', '', '', '', '', ''],
+    ['', '', '', '', 'Total assets', '₹20,15,000', ''],
+    ['', '', '', '', '', '', ''], ['', '', '', '', '', '', ''], ['', '', '', '', '', '', '']
+  ];
+  const rows = data.map((r, i) => ({ n: i + 1, cells: r.map((v, j) => {
+    const head = i === 0, sel = i === 10 && j === 5, secret = j === 3 && i > 0 && v !== '—' && v !== '';
+    return { v, align: j === 5 ? 'flex-end' : 'flex-start', weight: head || sel || (i === 10 && j === 4) ? '800' : '400',
+      bg: head ? '#FBF1E4' : secret ? '#F1ECF8' : 'transparent', outline: sel ? '2px solid #6B4F3F' : 'none',
+      color: secret ? '#6A5A86' : '#4A3B32' };
+  }) }));
+  return { cols, rows };
+}
+}
+</script>
+</body>
+</html>
