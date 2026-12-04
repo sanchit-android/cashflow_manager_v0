@@ -332,3 +332,4 @@ Charts, PivotTables, Consolidate, Split Window, Page Break Preview, Version hist
 | 4 Dec 2026 | P0 and P1 built (🧪). |
 | 4 Dec 2026 | P2 first pass (🟡): clipboard buttons, underline/strike, size, colours, clear, align, indent, decimals, fill, AutoSum. |
 | 4 Dec 2026 | P2: insert/delete rows and columns with reference updates; Find / Replace / Go To. |
+| 4 Dec 2026 | Layout: editor uses the full window width and fits the window height (`fitEditor`); column/row headers and frozen panes are CSS sticky (no jitter on scroll). Fixed cell formats breaking the cell width. |

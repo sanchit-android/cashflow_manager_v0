@@ -118,23 +118,23 @@ export function mountGrid(host, opts) {
     const block = (rs, ca, cb) => { let s = ""; for (const r of rs) for (let c = ca; c <= cb; c++) s += cellHtml(c, r); return s; };
     body.innerHTML = block(rows, c0, c1);
     // Frozen panes: copies of the pinned rows / columns, moved with the scroll so they stay put on screen.
-    frow.innerHTML = f.r ? block(frozenRows(f.r), c0, c1) : ""; frow.style.transform = `translateY(${st}px)`;
-    fcol.innerHTML = f.c ? block(rows, 1, f.c) : ""; fcol.style.transform = `translateX(${sl}px)`;
-    fboth.innerHTML = f.r && f.c ? block(frozenRows(f.r), 1, f.c) : ""; fboth.style.transform = `translate(${sl}px,${st}px)`;
+    frow.innerHTML = f.r ? block(frozenRows(f.r), c0, c1) : "";
+    fcol.innerHTML = f.c ? block(rows, 1, f.c) : "";
+    fboth.innerHTML = f.r && f.c ? block(frozenRows(f.r), 1, f.c) : "";
     const colOn = (c) => c >= Math.min(S.cur.c, S.anchor.c) && c <= Math.max(S.cur.c, S.anchor.c);
     const rowOn = (r) => r >= Math.min(S.cur.r, S.anchor.r) && r <= Math.max(S.cur.r, S.anchor.r);
     let fh = "";
     const gap = (r) => (r > 1 && S.hiddenSet.has(r - 1) ? " gap" : "");
     for (let c = 1; c <= f.c; c++) fh += `<div class="sg-h${colOn(c) ? " on" : ""}${flt.has(c) ? " flt" : ""}" style="left:${x0(c)}px;top:0;width:${width(c)}px">${numToCol(c)}<span class="sg-rz" data-c="${c}"></span></div>`;
     for (const r of frozenRows(f.r)) fh += `<div class="sg-rh${rowOn(r) ? " on" : ""}${gap(r)}" style="top:${y0(r)}px">${r}</div>`;
-    fhead.innerHTML = fh; fhead.style.transform = `translate(${sl}px,${st}px)`;
+    fhead.innerHTML = fh;
     let ch = "";
     for (let c = c0; c <= c1; c++) ch += `<div class="sg-h${colOn(c) ? " on" : ""}${flt.has(c) ? " flt" : ""}" style="left:${x0(c)}px;width:${width(c)}px">${numToCol(c)}<span class="sg-rz" data-c="${c}"></span></div>`;
-    colhead.innerHTML = ch; colhead.style.transform = `translateY(${st}px)`;
+    colhead.innerHTML = ch;
     let rh = "";
     for (const r of rows) rh += `<div class="sg-rh${rowOn(r) ? " on" : ""}${gap(r)}" style="top:${y0(r)}px">${r}</div>`;
-    rowhead.innerHTML = rh; rowhead.style.transform = `translateX(${sl}px)`;
-    corner.style.transform = `translate(${sl}px,${st}px)`;
+    rowhead.innerHTML = rh;
+   
     placeSelection();
   }
   const schedule = () => { if (!S.raf) S.raf = requestAnimationFrame(draw); };

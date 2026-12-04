@@ -29,6 +29,13 @@ export function mountSheets(host, context) {
   else home();
 }
 export function unmountSheets() { flushAll(); dropRibbon(); if (grid) { grid.destroy(); grid = null; } }
+// Make the editor end at the bottom of the window, so ribbon, grid and tabs all fit without scrolling the page.
+function fitEditor() {
+  const ed = root && root.querySelector(".sh-ed"); if (!ed) return;
+  const top = ed.getBoundingClientRect().top + window.scrollY;
+  ed.style.height = Math.max(420, window.innerHeight - top - 8) + "px";
+}
+let fitBound = false;
 function dropRibbon() { if (ribbon) { ribbon.destroy(); ribbon = null; } }
 
 // ---------- data ----------
@@ -252,6 +259,8 @@ function openBook(bookId, tabId) {
   exp.onclick = () => { menu.hidden = !menu.hidden; };
   document.addEventListener("click", (e) => { if (!e.target.closest(".sh-menu-wrap")) menu.hidden = true; });
   mountEditorRibbon(getTab);
+  fitEditor(); requestAnimationFrame(fitEditor);
+  if (!fitBound) { fitBound = true; window.addEventListener("resize", fitEditor); }
   menu.querySelectorAll("[data-exp]").forEach((b) => (b.onclick = () => { menu.hidden = true; exportAs(b.dataset.exp, getTab); }));
   root.querySelector("#sh-addtab").onclick = addTab;
   drawTabs();
