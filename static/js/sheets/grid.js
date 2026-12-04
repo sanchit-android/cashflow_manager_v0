@@ -94,7 +94,7 @@ export function mountGrid(host, opts) {
     const cellHtml = (c, r) => {
       const a = numToCol(c) + r, cell = cellAt(a);
       let cls = "sg-c" + (r === f.r ? " fz-r" : "") + (c === f.c ? " fz-c" : "");
-      const at = `style="left:${x0(c)}px;top:${y0(r)}px;width:${width(c)}px"`;
+      const at = `style="left:${x0(c)}px;top:${y0(r)}px;width:${width(c)}px;"`; // ends in ";" so formats can be appended
       if (cell == null || ((rawOf(cell) === "" || rawOf(cell) == null) && !(typeof cell === "object" && cell.s))) return `<div class="${cls}" ${at}></div>`;
       const v = calc.value(tab.id, a);
       const secret = cell && typeof cell === "object" && cell.s;
