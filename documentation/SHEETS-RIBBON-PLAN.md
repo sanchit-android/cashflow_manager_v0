@@ -93,7 +93,7 @@ After P1 enabled tabs = File, Home, Formulas, Data, View. Since P2 (rows/columns
 **Built 4 Dec (P2, first pass), not yet browser-checked:**
 - New `static/js/sheets/editing.js` (pure: fill, AutoSum, clear, tidy, transpose, decimal/size steps). `grid.js` gains `mapCells`, `fill`, `copyText`/`paste(text, mode)` and renders the new formats as inline styles (colours validated as hex).
 - Any cell property other than `v` now keeps a cell (`hasFmt`), so new formats need no further engine changes. All live in the encrypted tab record with the cells.
-- Tracking: `sheets:cut|copy|paste[:mode]|underline|strike|fontsize|clear|align|decimals|fill|autosum|fill-colour|font-colour` (existing `sheets:` admin card).
+- Tracking: `sheets:cut|copy|paste[:mode]|underline|strike|fontsize|clear|align|decimals|fill|autosum|fill-colour|font-colour|fill-colour-custom|font-colour-custom` (existing `sheets:` admin card).
 - Tests: 3 `home editing:` tests. 103/103 pass, build OK.
 - Still ⬜ in P2: font family, borders, vertical align, justify, wrap, merge, format conversion, rows/columns insert-delete-hide, tab colour/hide, Find/Replace, Fill series, Paste formulas/formats only.
 
@@ -124,8 +124,8 @@ After P1 enabled tabs = File, Home, Formulas, Data, View. Since P2 (rows/columns
 | Underline ▾ | 🧪 | `cell.u`, Ctrl+U. Single underline only. |
 | Strikethrough | 🧪 | Stored as `cell.x` (`s` is secret). Ctrl+5. |
 | Borders ▾ (all, outside, bottom, top, none) | ⬜ | Draw on canvas. |
-| Fill colour ▾ | 🧪 | `cell.bg`, 6 pastels + No fill (`FILL_COLORS`). |
-| Font colour ▾ | 🧪 | `cell.fc`, 6 inks + Automatic (`FONT_COLORS`). |
+| Fill colour ▾ | 🧪 | `cell.bg`. Excel-style palette (`FILL_PALETTE`): 10 theme colours × tints/shades, 10 standard, 6 soft pastels, No fill, More colours… (custom picker → `home.fill.custom`). The current cell's colour is ringed in the menu and shown on the button's colour bar. Blank cells can be filled. |
+| Font colour ▾ | 🧪 | `cell.fc`. Same palette (`FONT_PALETTE`) with our 6 inks + Automatic and More colours… (`home.color.custom`). Current colour ringed + shown on the button bar. |
 | Clear ▾ (all, formats, contents) | 🧪 | Clear formats keeps the secret flag. |
 
 ### Alignment
@@ -334,3 +334,14 @@ Charts, PivotTables, Consolidate, Split Window, Page Break Preview, Version hist
 | 4 Dec 2026 | P2: insert/delete rows and columns with reference updates; Find / Replace / Go To. |
 | 4 Dec 2026 | Layout: editor uses the full window width and fits the window height (`fitEditor`); column/row headers and frozen panes are CSS sticky (no jitter on scroll). Fixed cell formats breaking the cell width. |
 | 4 Dec 2026 | Ribbon fits the width: `fit()` steps through compact levels c1–c4 (tighter spacing → big-button labels hidden → small-button labels hidden → smaller icons) until the active tab fits; labels stay as tooltips. |
+
+## Grid feel (Excel parity)
+
+| Item | Status | Notes |
+|---|---|---|
+| Mouse pointers | 🧪 | Fat white cross over cells, black ↓ over column headers, black → over row headers, col-resize on header edges, I-beam in the editor. |
+| In-cell editor | 🧪 | Square box exactly on the cell (global pill input styles overridden), wears the cell's bold/italic/size/colour/fill/alignment, grows right as you type. |
+| Enter vs Edit mode | 🧪 | Typing into a cell = Enter mode: arrows commit and move (or point, see below). F2 / double-click = Edit mode: arrows move the caret. F2 toggles. |
+| Formula pointing | 🧪 | While typing a formula, when the caret is after `=` `(` `,` an operator or `:`, a click writes the cell's reference, drag/Shift+click makes a range, Ctrl+click adds another argument (`,`), arrows / Shift+arrows point from the keyboard. Clicking again replaces the reference just pointed. Works in the cell and in the formula bar (`grid.attachBar`). |
+| Reference highlights | 🧪 | Every same-tab reference in the formula being edited gets a coloured box on the grid (Excel colour order); the one being pointed is dashed and animated. Colouring the reference text inside the editor ⬜ (needs a rich editor overlay). Cross-tab references aren't boxed ⬜. |
+| Function tooltip (`SUM(number1, …)`) under the editor | ⬜ | |

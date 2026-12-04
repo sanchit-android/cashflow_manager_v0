@@ -244,6 +244,7 @@ function openBook(bookId, tabId) {
     },
     onEditing: (v) => { formula.value = v; },
   });
+  grid.attachBar(formula); // typing "=" in the formula bar lets you click cells into the formula too
   // Grid keeps its own tab object; keep the record pointing at the same cells object.
   const rec0 = tabRec(view.tab); rec0.data.cells = t.cells;
   formula.onkeydown = (e) => {
@@ -278,7 +279,7 @@ function filterLabel() {
   });
 }
 
-const cellState = (cell) => (cell && typeof cell === "object" ? { b: cell.b, i: cell.i, u: cell.u, x: cell.x, s: cell.s, f: cell.f, al: cell.al, fs: cell.fs ? String(cell.fs) : "" } : {});
+const cellState = (cell) => (cell && typeof cell === "object" ? { b: cell.b, i: cell.i, u: cell.u, x: cell.x, s: cell.s, f: cell.f, al: cell.al, fs: cell.fs ? String(cell.fs) : "", bg: cell.bg, fc: cell.fc } : {});
 
 function exportAs(kind, getTab) {
   const bk = bookRec(view.book), list = tabsOf(view.book).map((x) => getTab(x.id)), v = (tid, a) => calc.value(tid, a);
@@ -384,6 +385,9 @@ function mountEditorRibbon(getTab) {
     "view.normal": () => grid.focus(),
   };
   for (const [v] of FILL_COLORS) actions[`home.fill.${v ? v.slice(1) : "none"}`] = act(() => { grid.toggle("bg", v || null); track("fill-colour"); });
+  const hexOk = (v) => /^#[0-9A-F]{6}$/i.test(v);
+  actions["home.fill.custom"] = (v) => hexOk(v) && act(() => { grid.toggle("bg", v); track("fill-colour-custom"); })();
+  actions["home.color.custom"] = (v) => hexOk(v) && act(() => { grid.toggle("fc", v); track("font-colour-custom"); })();
   for (const [v] of FONT_COLORS) actions[`home.color.${v ? v.slice(1) : "none"}`] = act(() => { grid.toggle("fc", v || null); track("font-colour"); });
   const quick = `<button type="button" class="rb-q" data-q="undo" title="Undo (Ctrl+Z)" aria-label="Undo">${ICONS.undo}</button>
     <button type="button" class="rb-q" data-q="redo" title="Redo (Ctrl+Y)" aria-label="Redo">${ICONS.redo}</button>

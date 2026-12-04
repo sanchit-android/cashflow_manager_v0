@@ -102,6 +102,22 @@ body:has(.sh-ed) .app-foot { display: none; }
 .rb.c4 .rb-cap { font-size: 10px; }
 .rb-pop { z-index: 60; }
 .rb-pop button[disabled] { opacity: .45; cursor: not-allowed; }
+/* Colour palettes (fill / font colour) */
+.rb-btn[aria-haspopup] { position: relative; }
+.rb-pop:has(.rb-pal-grid) { min-width: 0; width: 248px; padding: 8px; }
+.rb-pal-title { font-size: 11px; color: var(--muted); margin: 8px 2px 4px; }
+.rb-pal-grid { display: grid; grid-template-columns: repeat(10, 20px); gap: 3px; }
+.rb-pal-grid.theme { grid-auto-flow: row; row-gap: 0; }
+.rb-pal-grid.theme .rb-pal-sw:nth-child(-n+10) { margin-bottom: 4px; }
+.sh-menu button.rb-pal-sw { width: 20px; height: 20px; padding: 0; border-radius: 3px; border: 1px solid color-mix(in srgb, var(--text) 18%, transparent); }
+.sh-menu button.rb-pal-sw:hover, .sh-menu button.rb-pal-sw:focus-visible { outline: 2px solid var(--text); outline-offset: 1px; background-clip: padding-box; }
+.sh-menu button.rb-pal-sel { outline: 2px solid var(--accent); outline-offset: 1px; }
+.sh-menu button.rb-pal-none { padding: 6px 8px; }
+.sh-menu button.rb-pal-none.rb-pal-sel { outline: 0; background: var(--surface-2); font-weight: 700; }
+.rb-pal-more { display: flex; align-items: center; gap: 8px; margin-top: 8px; padding: 5px 6px; border-radius: 8px; font-size: 13px; cursor: pointer; }
+.rb-pal-more:hover { background: var(--surface-2); }
+.rb-pal-more input { width: 22px; height: 22px; padding: 0; border: 0; border-radius: 4px; background: none; cursor: pointer; }
+.rb-pal-cur { margin: 8px 2px 0; display: flex; align-items: center; }
 .rb-sw { display: inline-block; width: 14px; height: 14px; border-radius: 4px; margin-right: 8px; vertical-align: -2px; border: 1px solid var(--sh-line); }
 .sh-fbar { display: flex; align-items: center; border: 1px solid var(--border); border-radius: 8px 8px 0 0; background: var(--surface); font-size: 14px; }
 .sh-name { min-width: 76px; padding: 7px 10px; border-right: 1px solid var(--border); font-weight: 700; color: var(--muted); font-variant-numeric: tabular-nums; }
@@ -150,7 +166,19 @@ body:has(.sh-ed) .app-foot { display: none; }
 .sg-c.secret { color: color-mix(in srgb, var(--accent) 70%, var(--muted)); letter-spacing: .1em; background: color-mix(in srgb, var(--surface-2) 70%, var(--surface)); }
 .sg-cur { position: absolute; z-index: 2; border: 2px solid var(--grid-active, var(--accent)); pointer-events: none; box-sizing: border-box; }
 .sg-sel { position: absolute; z-index: 1; background: color-mix(in srgb, var(--grid-active, var(--accent)) 12%, transparent); border: 1px solid var(--grid-active, var(--accent)); pointer-events: none; }
-.sg-edit { position: absolute; z-index: 9; box-sizing: border-box; border: 2px solid var(--grid-active, var(--accent)); padding: 0 5px; font: 13.5px/24px var(--font); background: var(--surface); color: var(--text); outline: none; box-shadow: 0 4px 14px rgba(0,0,0,.15); }
+/* In-cell editor: sits exactly on the cell like Excel's (square, active-cell border, no pill/shadow from the global input styles). */
+.sg input.sg-edit { position: absolute; z-index: 9; box-sizing: border-box; width: auto; margin: 0; border: 2px solid var(--grid-active, var(--accent)); border-radius: 0; padding: 0 5px; font: 13.5px/24px var(--font); background: var(--surface); color: var(--text); outline: none; box-shadow: 0 2px 6px rgba(0,0,0,.12); cursor: text; }
+.sg input.sg-edit:focus { outline: none; box-shadow: 0 2px 6px rgba(0,0,0,.12); }
+/* Formula references: one coloured box per reference; the one being pointed at is dashed (Excel "Point" mode). */
+.sg-refs { position: absolute; left: 0; top: 0; z-index: 3; pointer-events: none; }
+.sg-ref { position: absolute; box-sizing: border-box; border: 2px solid var(--rc); background: color-mix(in srgb, var(--rc) 14%, transparent); }
+.sg-ref.on { border-style: dashed; animation: sg-ants .6s linear infinite; }
+@keyframes sg-ants { 50% { border-color: color-mix(in srgb, var(--rc) 55%, white); } }
+/* Excel mouse pointers: fat white cross over cells, black arrows over headers. */
+.sg-body, .sg-frow, .sg-fcol, .sg-fboth { cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='22' height='22'%3E%3Cpath d='M8 2h6v6h6v6h-6v6H8v-6H2V8h6z' fill='white' stroke='black' stroke-width='1.2'/%3E%3C/svg%3E") 11 11, cell; }
+.sg-h { cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='18'%3E%3Cpath d='M6 1h4v9h4l-6 7-6-7h4z' fill='black' stroke='white' stroke-width='1'/%3E%3C/svg%3E") 8 17, s-resize; }
+.sg-rh { cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='18' height='16'%3E%3Cpath d='M1 6v4h9v4l7-6-7-6v4z' fill='black' stroke='white' stroke-width='1'/%3E%3C/svg%3E") 17 8, e-resize; }
+.sg-corner::before { cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='22' height='22'%3E%3Cpath d='M8 2h6v6h6v6h-6v6H8v-6H2V8h6z' fill='white' stroke='black' stroke-width='1.2'/%3E%3C/svg%3E") 11 11, cell; }
 .sg-keys { position: absolute; left: -9999px; top: 0; width: 1px; height: 1px; opacity: 0; }
 
 /* dialogs */

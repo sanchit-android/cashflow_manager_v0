@@ -21,8 +21,8 @@ export const ICONS = {
   grow: S(T("A", 15) + '<path d="M18 6l2-2 2 2"/>'),
   shrink: S(T("A", 12) + '<path d="M18 4l2 2 2-2"/>'),
   borders: S('<rect x="4" y="4" width="16" height="16"/><path d="M12 4v16M4 12h16" stroke-dasharray="2 2"/>'),
-  fill: S('<path d="M5 11l6-6 7 7-6 6z"/><path d="M19 15s2 2.5 2 3.5a2 2 0 0 1-4 0c0-1 2-3.5 2-3.5"/><path d="M3 22h18" stroke-width="3" stroke="#E8B74A"/>'),
-  fontColor: S('<path d="M7 17l5-13 5 13M9 12h6"/><path d="M3 22h18" stroke-width="3" stroke="#D9534F"/>'),
+  fill: S('<path d="M5 11l6-6 7 7-6 6z"/><path d="M19 15s2 2.5 2 3.5a2 2 0 0 1-4 0c0-1 2-3.5 2-3.5"/><path d="M3 22h18" stroke-width="3" style="stroke:var(--cbar,#E8B74A)"/>'),
+  fontColor: S('<path d="M7 17l5-13 5 13M9 12h6"/><path d="M3 22h18" stroke-width="3" style="stroke:var(--cbar,#D9534F)"/>'),
   clear: S('<path d="M4 16l9-9 6 6-7 7H8z"/><path d="M14 21h6"/>'),
   alTop: S('<path d="M4 4h16M12 8v12M8 12l4-4 4 4"/>'),
   alMid: S('<path d="M4 12h16M12 3v6M12 15v6M9 6l3 3 3-3M9 18l3-3 3 3"/>'),
@@ -138,8 +138,26 @@ const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "
 // Item: { id, label, icon, size: "lg" | "sm" (default sm), menu: [{id,label} | {note}], state: cell key for toggles,
 //         kind: "select" (with options) | "check" (with stateKey) }. Sizes "sm" stack 3 per column.
 // Fill and font colour palettes: calm v2 pastels for fills, readable inks for text.
-export const FILL_COLORS = [["", "No fill"], ["#FFF4CC", "Butter"], ["#E3F4E8", "Mint"], ["#E2EEFB", "Sky"], ["#F3E8FB", "Lilac"], ["#FDE6E3", "Blush"], ["#F1EFEA", "Stone"]];
-export const FONT_COLORS = [["", "Automatic"], ["#C0392B", "Red"], ["#1E7B4A", "Green"], ["#2463AE", "Blue"], ["#B26A00", "Amber"], ["#6B4FA0", "Purple"], ["#6B6B6B", "Grey"]];
+// Excel-style palettes: 10 theme colours with tints and shades, a row of standard colours, and our own soft pastels / inks.
+const mix = (hex, to, t) => "#" + [0, 2, 4].map((i) => { const a = parseInt(hex.slice(i, i + 2), 16); return Math.round(a + (to - a) * t).toString(16).padStart(2, "0"); }).join("").toUpperCase();
+const THEME = [["FFFFFF", "White"], ["000000", "Black"], ["E7E6E6", "Stone"], ["44546A", "Slate"], ["4472C4", "Blue"], ["ED7D31", "Orange"], ["A5A5A5", "Grey"], ["FFC000", "Gold"], ["5B9BD5", "Sky blue"], ["70AD47", "Green"]];
+const STANDARD = [["#C00000", "Dark red"], ["#FF0000", "Red"], ["#FFA500", "Orange"], ["#FFFF00", "Yellow"], ["#92D050", "Light green"], ["#00B050", "Green"], ["#00B0F0", "Light blue"], ["#0070C0", "Blue"], ["#002060", "Dark blue"], ["#7030A0", "Purple"]];
+// Rows of the theme block: [label suffix, (hex) => colour]. White and black get darker / lighter steps instead.
+const TINTS = [["", null], ["lighter 80%", 0.8, 255], ["lighter 60%", 0.6, 255], ["lighter 40%", 0.4, 255], ["darker 25%", 0.25, 0], ["darker 50%", 0.5, 0]];
+const themeRows = () => TINTS.map(([suf, t, to], row) => THEME.map(([h, l], col) => {
+  if (!row) return ["#" + h, l];
+  if (col === 0) { const d = [0.05, 0.15, 0.25, 0.35, 0.5][row - 1]; return [mix(h, 0, d), `${l}, darker ${d * 100}%`]; }
+  if (col === 1) { const d = [0.5, 0.35, 0.25, 0.15, 0.05][row - 1]; return [mix(h, 255, d), `${l}, lighter ${d * 100}%`]; }
+  return [mix(h, to, t), `${l}, ${suf}`];
+}));
+const SOFT_FILLS = [["#FFF4CC", "Butter"], ["#E3F4E8", "Mint"], ["#E2EEFB", "Sky"], ["#F3E8FB", "Lilac"], ["#FDE6E3", "Blush"], ["#F1EFEA", "Stone (soft)"]];
+const INKS = [["#C0392B", "Ink red"], ["#1E7B4A", "Ink green"], ["#2463AE", "Ink blue"], ["#B26A00", "Ink amber"], ["#6B4FA0", "Ink purple"], ["#6B6B6B", "Ink grey"]];
+// Palette sections: [title, rows of [hex, label]].
+export const FILL_PALETTE = [["Theme colours", themeRows()], ["Standard colours", [STANDARD]], ["Soft", [SOFT_FILLS]]];
+export const FONT_PALETTE = [["Theme colours", themeRows()], ["Standard colours", [STANDARD]], ["Inks", [INKS]]];
+const flat = (pal) => { const seen = new Set(), out = []; for (const [, rows] of pal) for (const row of rows) for (const [v, l] of row) if (!seen.has(v)) { seen.add(v); out.push([v, l]); } return out; };
+export const FILL_COLORS = [["", "No fill"], ...flat(FILL_PALETTE)];
+export const FONT_COLORS = [["", "Automatic"], ...flat(FONT_PALETTE)];
 const swatches = (pre, list) => list.map(([v, l]) => ({ id: `${pre}.${v ? v.slice(1) : "none"}`, label: l, swatch: v || null }));
 const NUM_FORMATS = [["", "General"], ["num", "Number (1,000)"], ["inr", "Currency ₹"], ["usd", "Currency $"], ["pct", "Percent"], ["date", "Date"]];
 
@@ -178,8 +196,8 @@ export const RIBBON = [
       { id: "home.underline", label: "Underline (Ctrl+U)", icon: "underline", iconOnly: true, state: "u" },
       { id: "home.strike", label: "Strikethrough (Ctrl+5)", icon: "strike", iconOnly: true, state: "x" },
       { id: "home.borders", label: "Borders", icon: "borders", iconOnly: true, menu: [{ id: "home.borders.all", label: "All borders" }, { id: "home.borders.none", label: "No border" }] },
-      { id: "home.fill", label: "Fill colour", icon: "fill", iconOnly: true, menu: swatches("home.fill", FILL_COLORS) },
-      { id: "home.color", label: "Font colour", icon: "fontColor", iconOnly: true, menu: swatches("home.color", FONT_COLORS) },
+      { id: "home.fill", label: "Fill colour", icon: "fill", iconOnly: true, menu: swatches("home.fill", FILL_COLORS), palette: { key: "bg", list: FILL_PALETTE, none: "No fill" } },
+      { id: "home.color", label: "Font colour", icon: "fontColor", iconOnly: true, menu: swatches("home.color", FONT_COLORS), palette: { key: "fc", list: FONT_PALETTE, none: "Automatic" } },
       { id: "home.clear", label: "Clear", icon: "clear", iconOnly: true, menu: [{ id: "home.clear.all", label: "Clear all" }, { id: "home.clear.formats", label: "Clear formats" }, { id: "home.clear.contents", label: "Clear contents" }] },
     ] },
     { label: "Alignment", items: [
@@ -474,14 +492,34 @@ export function mountRibbon(host, { actions = {}, quick = "", onTab } = {}) {
     closePop();
     pop = document.createElement("div");
     pop.className = "sh-menu rb-pop"; pop.setAttribute("role", "menu"); pop.dataset.for = it.id;
-    pop.innerHTML = menuOf(it).map((x) => x.note ? `<p class="sh-menu-note muted small">${esc(x.note)}</p>`
+    pop.innerHTML = it.palette ? paletteHtml(it) : menuOf(it).map((x) => x.note ? `<p class="sh-menu-note muted small">${esc(x.note)}</p>`
       : `<button type="button" role="menuitem" data-mid="${x.id}"${on(x.id) ? "" : ` disabled aria-disabled="true" title="${esc(soon(x.label))}"`}>${"swatch" in x ? `<span class="rb-sw" style="background:${x.swatch || "transparent"}"></span>` : ""}${esc(x.label)}</button>`).join("");
     document.body.appendChild(pop);
     const r = btn.getBoundingClientRect(), w = pop.offsetWidth;
     Object.assign(pop.style, { position: "fixed", top: r.bottom + 4 + "px", left: Math.max(8, Math.min(r.left, innerWidth - w - 8)) + "px", right: "auto" });
     pop.querySelectorAll("[data-mid]:not([disabled])").forEach((b) => (b.onclick = () => { closePop(); actions[b.dataset.mid](); }));
-    const first = pop.querySelector("[data-mid]:not([disabled])"); if (first) first.focus();
+    const pick = pop.querySelector("input[type=color]");
+    if (pick) pick.onchange = () => { closePop(); const f = actions[it.id + ".custom"]; f && f(pick.value.toUpperCase()); };
+    if (it.palette) { // arrow keys walk the swatch grid
+      const cells = [...pop.querySelectorAll(".rb-pal-grid [data-mid]")];
+      pop.addEventListener("keydown", (e) => {
+        const i = cells.indexOf(document.activeElement); if (i < 0) return;
+        const d = { ArrowRight: 1, ArrowLeft: -1, ArrowDown: 10, ArrowUp: -10 }[e.key];
+        if (d && cells[i + d]) { e.preventDefault(); cells[i + d].focus(); }
+      });
+    }
+    const first = pop.querySelector(".rb-pal-sel") || pop.querySelector("[data-mid]:not([disabled])"); if (first) first.focus();
     pop.onkeydown = (e) => { if (e.key === "Escape") { closePop(); btn.focus(); } };
+  };
+  // Colour menus (fill / font colour), drawn like Excel's: the current cell's colour is ringed.
+  let st0 = {};
+  const paletteHtml = (it) => {
+    const pre = it.id, curV = String(st0[it.palette.key] || "").toUpperCase();
+    const sw = ([v, l]) => `<button type="button" role="menuitem" class="rb-pal-sw${v.toUpperCase() === curV ? " rb-pal-sel" : ""}" data-mid="${pre}.${v.slice(1)}" title="${esc(l)}" aria-label="${esc(l)}" style="background:${v}"></button>`;
+    return `<button type="button" role="menuitem" class="rb-pal-none${curV ? "" : " rb-pal-sel"}" data-mid="${pre}.none"><span class="rb-sw" style="background:transparent"></span>${esc(it.palette.none)}</button>`
+      + it.palette.list.map(([title, rows], k) => `<div class="rb-pal-title">${esc(title)}</div><div class="rb-pal-grid${k === 0 ? " theme" : ""}">${rows.map((r) => r.map(sw).join("")).join("")}</div>`).join("")
+      + (on(pre + ".custom") ? `<label class="rb-pal-more"><input type="color" value="${/^#[0-9A-F]{6}$/.test(curV) ? curV.toLowerCase() : "#4472c4"}"> More colours…</label>` : "")
+      + (curV ? `<p class="rb-pal-cur muted small">This cell: <span class="rb-sw" style="background:${curV}"></span>${esc(curV)}</p>` : "");
   };
   host.querySelectorAll(".rb-btn:not([disabled])").forEach((b) => (b.onclick = () => {
     const it = items.get(b.dataset.id);
@@ -496,7 +534,13 @@ export function mountRibbon(host, { actions = {}, quick = "", onTab } = {}) {
   return {
     /** Light up toggles and selects for the active cell: { b, i, u, x, s, f, fs, al }. */
     setState(st = {}) {
+      st0 = st;
       items.forEach((it) => {
+        if (it.palette) host.querySelectorAll(`.rb-btn[data-id="${it.id}"]`).forEach((el) => {
+          const v = st[it.palette.key];
+          if (v) el.style.setProperty("--cbar", v); else el.style.removeProperty("--cbar");
+          el.title = v ? `${it.label}: ${String(v).toUpperCase()}` : `${it.label}: ${it.palette.none}`;
+        });
         if (!it.state) return;
         host.querySelectorAll(`[data-id="${it.id}"]`).forEach((el) => {
           if (el.tagName === "SELECT") el.value = st[it.state] || "";

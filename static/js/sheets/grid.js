@@ -43,7 +43,7 @@ export function mountGrid(host, opts) {
   const calc = opts.calc;
   host.innerHTML = `<div class="sg" tabindex="-1">
     <div class="sg-scroll"><div class="sg-inner">
-      <div class="sg-body"></div><div class="sg-sel" hidden></div><div class="sg-cur" hidden></div>
+      <div class="sg-body"></div><div class="sg-sel" hidden></div><div class="sg-cur" hidden></div><div class="sg-refs"></div>
       <div class="sg-frow"></div><div class="sg-fcol"></div><div class="sg-fboth"></div>
       <div class="sg-colhead"></div><div class="sg-rowhead"></div><div class="sg-fhead"></div><div class="sg-corner"></div>
       <input class="sg-edit" hidden spellcheck="false" autocomplete="off" aria-label="Edit cell">
@@ -54,8 +54,9 @@ export function mountGrid(host, opts) {
   const body = root.querySelector(".sg-body"), colhead = root.querySelector(".sg-colhead"), rowhead = root.querySelector(".sg-rowhead"), corner = root.querySelector(".sg-corner");
   const frow = root.querySelector(".sg-frow"), fcol = root.querySelector(".sg-fcol"), fboth = root.querySelector(".sg-fboth"), fhead = root.querySelector(".sg-fhead");
   const selEl = root.querySelector(".sg-sel"), curEl = root.querySelector(".sg-cur"), edit = root.querySelector(".sg-edit"), keys = root.querySelector(".sg-keys");
+  const refsEl = root.querySelector(".sg-refs");
 
-  const S = { cur: { c: 1, r: 1 }, anchor: { c: 1, r: 1 }, editing: false, editFromFormulaBar: false, rows: 200, cols: 26, colX: [0], raf: 0, undo: [], redo: [], revealed: new Map(), clip: null, hidden: [], hiddenSet: new Set(), maxR: 0, filterDirty: true };
+  const S = { cur: { c: 1, r: 1 }, anchor: { c: 1, r: 1 }, editing: false, enterMode: false, pt: null, ptDrag: false, bar: null, rows: 200, cols: 26, colX: [0], raf: 0, undo: [], redo: [], revealed: new Map(), clip: null, hidden: [], hiddenSet: new Set(), maxR: 0, filterDirty: true };
 
   function measure() {
     let maxR = 0, maxC = 0;
@@ -95,7 +96,12 @@ export function mountGrid(host, opts) {
       const a = numToCol(c) + r, cell = cellAt(a);
       let cls = "sg-c" + (r === f.r ? " fz-r" : "") + (c === f.c ? " fz-c" : "");
       const at = `style="left:${x0(c)}px;top:${y0(r)}px;width:${width(c)}px;"`; // ends in ";" so formats can be appended
-      if (cell == null || ((rawOf(cell) === "" || rawOf(cell) == null) && !(typeof cell === "object" && cell.s))) return `<div class="${cls}" ${at}></div>`;
+      if (cell == null) return `<div class="${cls}" ${at}></div>`;
+      if ((rawOf(cell) === "" || rawOf(cell) == null) && !(typeof cell === "object" && cell.s)) {
+        // An empty cell can still carry a fill (Excel lets you colour blank cells).
+        const bg = typeof cell === "object" && cell.bg && /^#[0-9a-f]{3,8}$/i.test(cell.bg) ? `background:${cell.bg};` : "";
+        return `<div class="${cls}" ${bg ? at.replace(/"$/, bg + '"') : at}></div>`;
+      }
       const v = calc.value(tab.id, a);
       const secret = cell && typeof cell === "object" && cell.s;
       const shown = secret && S.revealed.get(a) > now ? displayValue(v, { ...cell, s: 0 }) : displayValue(v, cell);
@@ -136,6 +142,7 @@ export function mountGrid(host, opts) {
     rowhead.innerHTML = rh;
    
     placeSelection();
+    drawRefs();
   }
   const schedule = () => { if (!S.raf) S.raf = requestAnimationFrame(draw); };
 
@@ -148,8 +155,8 @@ export function mountGrid(host, opts) {
     selEl.hidden = ca === cb && ra === rb;
     if (!selEl.hidden) Object.assign(selEl.style, { left: x0(ca) + "px", top: y0(ra) + "px", width: S.colX[cb + 1] - S.colX[ca] + "px", height: y0(rb) - y0(ra) + ROW_H + "px" });
   }
-  function ensureVisible() {
-    const { c, r } = S.cur, f = fz();
+  function ensureVisible(at = S.cur) {
+    const { c, r } = at, f = fz();
     const fh = f.r * ROW_H, fw = S.colX[f.c + 1] || 0, top = y0(r) - HEAD_H, left = S.colX[c];
     if (r > f.r) {
       if (top - fh < scroll.scrollTop) scroll.scrollTop = top - fh;
@@ -203,22 +210,37 @@ export function mountGrid(host, opts) {
   function startEdit(initial) {
     if (opts.readOnly) return;
     const a = curAddr(), cell = cellAt(a);
-    S.editing = true;
+    S.editing = true; S.pt = null;
+    S.enterMode = initial != null; // typed into the cell: arrows point at cells / move on (Excel "Enter" mode); F2 / double-click: arrows move the caret
     edit.hidden = false;
-    const p = pos(S.cur.c, S.cur.r);
-    Object.assign(edit.style, { left: p.left + "px", top: p.top + "px", width: Math.max(width(S.cur.c), 160) + "px", height: ROW_H + "px" });
+    const p = pos(S.cur.c, S.cur.r), o = cell && typeof cell === "object" ? cell : {};
+    // The editor sits exactly on the cell, wearing the cell's own formats, and grows to the right as you type.
+    const hex = (v) => (v && /^#[0-9a-f]{3,8}$/i.test(v) ? v : "");
+    Object.assign(edit.style, {
+      left: p.left - 1 + "px", top: p.top - 1 + "px", height: ROW_H + 1 + "px",
+      fontWeight: o.b ? "700" : "", fontStyle: o.i ? "italic" : "", fontSize: o.fs ? +o.fs * 1.2 + "px" : "",
+      color: hex(o.fc), background: hex(o.bg), textAlign: o.al === "c" ? "center" : o.al === "r" ? "right" : "",
+    });
     edit.value = initial != null ? initial : String(rawOf(cell) ?? "");
+    sizeEdit();
     edit.focus();
     const n = edit.value.length; edit.setSelectionRange(n, n);
     opts.onEditing && opts.onEditing(edit.value);
+    drawRefs();
+  }
+  function sizeEdit() {
+    const w = width(S.cur.c) + 1;
+    edit.style.width = w + "px";
+    if (edit.scrollWidth > edit.clientWidth) edit.style.width = Math.min(edit.scrollWidth + 12, Math.max(w, scroll.clientWidth - 20)) + "px";
   }
   function commit() {
     if (!S.editing) return;
-    S.editing = false; edit.hidden = true;
+    S.editing = false; edit.hidden = true; S.pt = null; S.ptDrag = false;
     setRaw(curAddr(), edit.value);
+    drawRefs();
     keys.focus({ preventScroll: true });
   }
-  function cancel() { S.editing = false; edit.hidden = true; keys.focus({ preventScroll: true }); notifySelect(); }
+  function cancel() { S.editing = false; edit.hidden = true; S.pt = null; S.ptDrag = false; drawRefs(); keys.focus({ preventScroll: true }); notifySelect(); }
   function clearRange() {
     const { ca, cb, ra, rb } = rangeAddr(), ch = [];
     for (let r = ra; r <= rb; r++) for (let c = ca; c <= cb; c++) { const a = addr(c, r), before = cellAt(a); if (before != null) ch.push({ a, before, after: undefined }); }
@@ -295,18 +317,31 @@ export function mountGrid(host, opts) {
       else if (e.target.closest(".sg-rh")) { S.anchor = { c: 1, r: p.r }; S.cur = { c: Math.max(1, S.cols - 4), r: p.r }; }
       schedule(); notifySelect(); keys.focus({ preventScroll: true }); e.preventDefault(); return;
     }
+    // Writing a formula: a click (or drag) puts the cell / range into it instead of leaving the cell.
+    if (pointing()) {
+      const p = hit(e);
+      if (e.ctrlKey || e.metaKey) pointAdd(p);                       // Ctrl+click: add another argument ("," + ref)
+      else if (e.shiftKey && S.pt) pointSet(S.pt.a, p);              // Shift+click: stretch the reference into a range
+      else pointSet(p, p);
+      S.ptDrag = true;
+      e.preventDefault(); return;
+    }
     if (S.editing) commit();
     const p = hit(e);
     S.cur = p; if (!e.shiftKey) S.anchor = { ...p };
     dragging = e.pointerType === "mouse";
-    schedule(); notifySelect();
     keys.focus({ preventScroll: true });
+    schedule(); notifySelect();
     e.preventDefault();
   });
+  // Keep focus in the cell editor / formula bar while pointing at cells.
+  inner.addEventListener("mousedown", (e) => { if (e.target !== edit && pointing()) e.preventDefault(); });
   window.addEventListener("pointermove", onDrag);
   window.addEventListener("pointerup", onUp);
-  function onDrag(e) { if (!dragging) return; const p = hit(e); if (p.c !== S.cur.c || p.r !== S.cur.r) { S.cur = p; schedule(); notifySelect(); } }
-  function onUp() { dragging = false; }
+  function onDrag(e) {
+    if (S.ptDrag && S.pt) { const p = hit(e); if (p.c !== S.pt.b.c || p.r !== S.pt.b.r) pointSet(S.pt.a, p); return; }
+    if (!dragging) return; const p = hit(e); if (p.c !== S.cur.c || p.r !== S.cur.r) { S.cur = p; schedule(); notifySelect(); } }
+  function onUp() { dragging = false; S.ptDrag = false; }
   inner.addEventListener("dblclick", (e) => {
     if (e.target.closest(".sg-h,.sg-rh,.sg-corner")) return;
     const a = curAddr(), cell = cellAt(a);
@@ -369,13 +404,89 @@ export function mountGrid(host, opts) {
   keys.addEventListener("copy", (e) => { e.preventDefault(); e.clipboardData.setData("text/plain", copyText(false)); });
   keys.addEventListener("cut", (e) => { e.preventDefault(); if (!opts.readOnly) e.clipboardData.setData("text/plain", copyText(true)); });
   keys.addEventListener("paste", (e) => { e.preventDefault(); paste(e.clipboardData.getData("text/plain")); });
+  const ARROWS = { ArrowRight: [1, 0], ArrowLeft: [-1, 0], ArrowDown: [0, 1], ArrowUp: [0, -1] };
   edit.addEventListener("keydown", (e) => {
+    const d = ARROWS[e.key];
+    if (d && !e.altKey && !e.ctrlKey && !e.metaKey) {
+      if (S.enterMode && pointing()) { e.preventDefault(); pointMove(d[0], d[1], e.shiftKey); return; }
+      if (S.enterMode && !e.shiftKey && !S.pt) { e.preventDefault(); commit(); move(d[0], d[1]); return; }
+    }
+    if (e.key === "F2") { e.preventDefault(); S.enterMode = !S.enterMode; S.pt = null; return; }
     if (e.key === "Enter") { e.preventDefault(); commit(); move(0, e.shiftKey ? -1 : 1); }
     else if (e.key === "Tab") { e.preventDefault(); commit(); move(e.shiftKey ? -1 : 1, 0); }
     else if (e.key === "Escape") { e.preventDefault(); cancel(); }
   });
-  edit.addEventListener("input", () => opts.onEditing && opts.onEditing(edit.value));
+  edit.addEventListener("input", () => { S.pt = null; sizeEdit(); drawRefs(); opts.onEditing && opts.onEditing(edit.value); });
   edit.addEventListener("blur", () => { if (S.editing) commit(); });
+
+  // ---- formula pointing (Excel "Point" mode) ----
+  // While a formula is being typed (in the cell or the formula bar) and the caret sits where a reference may go
+  // (after "=", "(", ",", an operator…), clicking, dragging or arrowing over cells writes their reference.
+  // Every reference in the formula gets its own coloured box on the grid; the one being pointed is dashed.
+  const ed = () => (S.editing ? edit : S.bar);
+  function pointing() {
+    const el = ed(); if (!el || opts.readOnly) return false;
+    const v = el.value; if (v[0] !== "=") return false;
+    const s = el.selectionStart, e = el.selectionEnd;
+    if (S.pt && s === e && s === S.pt.end && v.slice(S.pt.start, S.pt.end) === S.pt.text) return true;
+    if (s !== e) return false;
+    const before = v.slice(0, s).replace(/\s+$/, ""), after = v.slice(s).replace(/^\s+/, "")[0];
+    return "=(,+-*/^&<>:;".includes(before.slice(-1)) && (after === undefined || ")+-*/^&<>,;:".includes(after));
+  }
+  const refText = (a, b) => {
+    const ca = Math.min(a.c, b.c), cb = Math.max(a.c, b.c), ra = Math.min(a.r, b.r), rb = Math.max(a.r, b.r);
+    return ca === cb && ra === rb ? addr(ca, ra) : `${addr(ca, ra)}:${addr(cb, rb)}`;
+  };
+  function pointWrite(text) {
+    const el = ed(), start = S.pt && el.selectionStart === S.pt.end ? S.pt.start : el.selectionStart;
+    const end = S.pt && el.selectionStart === S.pt.end ? S.pt.end : el.selectionEnd;
+    el.setRangeText(text, start, end, "end");
+    el.focus();
+    return start;
+  }
+  function pointSet(a, b) {
+    const text = refText(a, b), start = pointWrite(text);
+    S.pt = { a, b, start, end: start + text.length, text };
+    pointChanged(b);
+  }
+  function pointAdd(p) { // Ctrl+click: a new argument after the current one
+    const el = ed();
+    if (S.pt && el.selectionStart === S.pt.end) { el.setRangeText(",", S.pt.end, S.pt.end, "end"); S.pt = null; }
+    pointSet(p, p);
+  }
+  function pointMove(dc, dr, extend) {
+    const from = S.pt ? S.pt.b : S.cur;
+    const b = { c: Math.max(1, Math.min(200, from.c + dc)), r: Math.max(1, Math.min(100000, from.r + dr)) };
+    pointSet(extend && S.pt ? S.pt.a : b, b);
+  }
+  function pointChanged(b) {
+    if (S.editing) { sizeEdit(); opts.onEditing && opts.onEditing(edit.value); }
+    ensureVisible(b); drawRefs();
+  }
+  const REF_COLORS = ["#2F6FDE", "#D6336C", "#7B4FD0", "#2B9348", "#C77700", "#0E9AA7", "#B5179E", "#8A5A00"];
+  const REF_RE = /("(?:[^"]|"")*")|((?:'[^']+'|[A-Za-z_][\w.]*)!)?(?<![\w$.])(\$?[A-Za-z]{1,3}\$?\d{1,7})(?::(\$?[A-Za-z]{1,3}\$?\d{1,7}))?(?![\w(!])/g;
+  function drawRefs() {
+    const el = ed(), v = el ? el.value : "";
+    if (!el || v[0] !== "=") { if (refsEl.innerHTML) refsEl.innerHTML = ""; return; }
+    const colours = new Map(); let html = "";
+    for (const m of v.matchAll(REF_RE)) {
+      if (m[1] || m[2]) continue; // strings, and references to other tabs
+      const a = parseAddr(m[3]), b = m[4] ? parseAddr(m[4]) : a; if (!a || !b) continue;
+      const key = (m[3] + ":" + (m[4] || "")).toUpperCase().replace(/\$/g, "");
+      if (!colours.has(key)) colours.set(key, REF_COLORS[colours.size % REF_COLORS.length]);
+      const col = colours.get(key), active = S.pt && m.index === S.pt.start;
+      const ca = Math.min(a.c, b.c), cb = Math.max(a.c, b.c), ra = Math.min(a.r, b.r), rb = Math.max(a.r, b.r);
+      if (cb > S.cols || rb > S.rows) continue;
+      html += `<div class="sg-ref${active ? " on" : ""}" style="--rc:${col};left:${x0(ca) - 1}px;top:${y0(ra) - 1}px;width:${S.colX[cb + 1] - S.colX[ca] + 1}px;height:${y0(rb) - y0(ra) + ROW_H + 1}px"></div>`;
+    }
+    refsEl.innerHTML = html;
+  }
+  // The formula bar points too: attach it once, and while it holds a formula clicks on the grid go into it.
+  function attachBar(input) {
+    input.addEventListener("focus", () => { if (!S.editing) { S.bar = input; S.pt = null; drawRefs(); } });
+    input.addEventListener("input", () => { S.pt = null; drawRefs(); });
+    input.addEventListener("blur", () => { if (S.bar === input) { S.bar = null; S.pt = null; drawRefs(); } });
+  }
 
   // Rewrite every cell in the selection: fn(cellObject, before) returns the new cell (object, value or undefined).
   function mapCells(fn) {
@@ -461,7 +572,7 @@ export function mountGrid(host, opts) {
     focus() { keys.focus({ preventScroll: true }); },
     // Set many raw values as one undo step: [{ a, raw }].
     setMany(list) { if (opts.readOnly) return; apply(list.map(({ a, raw }) => { const before = cellAt(a); return { a, before, after: withRaw(before, raw) }; })); },
-    select, setRaw, toggle, mapCells, fill, insertDelete, undo,
+    select, setRaw, toggle, attachBar, mapCells, fill, insertDelete, undo,
     clearUndo() { S.undo = []; S.redo = []; }, copyText, paste, startEdit, sort, setFreeze, freeze: fz, setFilter,
     filterValues: (c) => columnValues(c, S.maxR, shownText),
     filterOf: (c) => (tab.filter && tab.filter[c] ? tab.filter[c].hide : []),
