@@ -101,3 +101,51 @@ test("templates calculate without errors", async () => {
     for (const a of Object.keys(rowsToCellsForTest(tab.rows))) assert.ok(!isErr(calc.value("t0", a)), `${t.key} ${a}`);
   }
 });
+
+import { sortChanges, usedSize } from "../static/js/sheets/sort.js";
+
+function applyChanges(cells, ch) { const out = { ...cells }; for (const x of ch) { if (x.after == null) delete out[x.a]; else out[x.a] = x.after; } return out; }
+
+test("sort: numbers before text, blanks last, rows move together, formulas shift", () => {
+  const cells = { A1: "Name", B1: "Amt", A2: "b", B2: "30", A3: "A", B3: "10", A4: "c", A5: "a2", B5: "20", C2: "=B2*2", C3: { v: "=B3*2", b: 1 } };
+  const { calc } = book({ S: cells });
+  const range = { ca: 1, cb: 3, ra: 2, rb: 5 };
+  const asc = applyChanges(cells, sortChanges(cells, range, 2, "asc", (a) => calc.value("t0", a)));
+  assert.deepEqual([asc.A2, asc.A3, asc.A4, asc.A5], ["A", "a2", "b", "c"]); // 10, 20, 30, blank
+  assert.equal(asc.A1, "Name");
+  assert.deepEqual(asc.C2, { v: "=B2*2", b: 1 }); // moved from row 3, reference follows the row
+  assert.equal(asc.C4, "=B4*2");
+  const desc = applyChanges(cells, sortChanges(cells, range, 2, "desc", (a) => calc.value("t0", a)));
+  assert.deepEqual([desc.A2, desc.A3, desc.A4, desc.A5], ["b", "a2", "A", "c"]); // blank still last
+  const byText = applyChanges(cells, sortChanges(cells, range, 1, "asc", (a) => calc.value("t0", a)));
+  assert.deepEqual([byText.A2, byText.A3, byText.A4, byText.A5], ["A", "a2", "b", "c"]);
+  assert.deepEqual(usedSize(cells), { maxR: 5, maxC: 3 });
+  assert.deepEqual(sortChanges(cells, { ca: 1, cb: 1, ra: 2, rb: 2 }, 1, "asc", () => 1), []);
+});
+
+import { hiddenRows, columnValues, rowIndex, rowAt } from "../static/js/sheets/filter.js";
+
+test("filter: hidden rows, value list, row lookups", () => {
+  const data = { 1: ["Cat", "Amt"], 2: ["Food", "10"], 3: ["Rent", "50"], 4: ["", "5"], 5: ["Food", "7"], 6: ["Fun", "50"] };
+  const text = (c, r) => (data[r] ? data[r][c - 1] : "");
+  assert.deepEqual(hiddenRows({ 1: { hide: ["Food"] } }, 6, text), [2, 5]);
+  assert.deepEqual(hiddenRows({ 1: { hide: [""] }, 2: { hide: ["50"] } }, 6, text), [3, 4, 6]); // any column hides
+  assert.deepEqual(hiddenRows({ 1: { hide: [] } }, 6, text), []);
+  assert.deepEqual(hiddenRows(undefined, 6, text), []);
+  assert.deepEqual(columnValues(1, 6, text), [{ value: "Food", count: 2 }, { value: "Fun", count: 1 }, { value: "Rent", count: 1 }, { value: "", count: 1 }]);
+  const hid = [2, 3, 5];
+  assert.deepEqual([0, 1, 2, 3].map((i) => rowAt(hid, i)), [1, 4, 6, 7]);
+  assert.deepEqual([1, 4, 6, 7].map((r) => rowIndex(hid, r)), [0, 1, 2, 3]);
+  assert.equal(rowAt([], 9), 10);
+});
+
+test("sort with a filter: hidden rows stay put, visible rows reorder among themselves", () => {
+  const cells = { A1: "H", A2: "c", A3: "x", A4: "a", A5: "y", A6: "b", B4: "=A4" };
+  const { calc } = book({ S: cells });
+  const hidden = new Set([3, 5]);
+  const ch = sortChanges(cells, { ca: 1, cb: 2, ra: 2, rb: 6 }, 1, "asc", (a) => calc.value("t0", a), (r) => hidden.has(r));
+  const out = applyChanges(cells, ch);
+  assert.deepEqual([out.A2, out.A3, out.A4, out.A5, out.A6], ["a", "x", "b", "y", "c"]);
+  assert.equal(out.B2, "=A2"); // moved from row 4 to row 2
+  assert.ok(!ch.some((x) => x.a.endsWith("3") || x.a.endsWith("5")));
+});

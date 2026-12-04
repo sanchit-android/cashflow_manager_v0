@@ -180,6 +180,8 @@ function business(box, d) {
       "Counted once per page view, after the visitor changes a number. Most visitors aren't signed in, so there is no user count.")}
     ${card("Spreadsheet formulas", table(["Action", "Count", "Users"], (d.grid || []).map((r) => [esc({ "formula-ref": "Formula using other cells (=C2+C3)" }[r.event] || r.event), num(r.count), num(r.users)])),
       "Counted each time a formula that refers to other cells is entered, pasted or filled down. Plain arithmetic (=120+340) isn't counted.")}
+    ${card("Sheets", table(["Action", "Count", "Users"], (d.sheets || []).map((r) => [esc({ open: "Opened a workbook", create: "Created a workbook", delete: "Deleted a workbook", import: "Imported a file", sort: "Sorted rows", freeze: "Froze rows / columns", filter: "Filtered rows", "export:xlsx": "Exported .xlsx", "export:csv": "Exported .csv" }[r.event] || r.event.replace("template:", "Template: ")), num(r.count), num(r.users)])),
+      "Sheets editor usage. Bold, italic, formats and Make secret are toolbar clicks, so they show under Buttons used.")}
     ${card("Buttons used", table(["Screen : button", "Clicks", "Users"], d.clicks.map((r) => [esc(r.event), num(r.count), num(r.users)])),
       "Named by button id. Useful to see whether features like export, checkpoints or custom themes get used.")}
     ${card("Settings changed", table(["Screen : field", "Changes", "Users"], d.changes.filter((r) => !r.event.startsWith("savings:")).map((r) => [esc(r.event), num(r.count), num(r.users)])))}

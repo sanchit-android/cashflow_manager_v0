@@ -871,6 +871,7 @@ def business(request):
         "metrics": feature_rows("metric:"),
         "calcs": feature_rows("calc:"),
         "grid": feature_rows("grid:"),
+        "sheets": feature_rows("sheets:"),
         "motion": feature_rows("motion:"),
         "layouts": feature_rows("layout:"),
         "upgrade": feature_rows("upgrade:"),

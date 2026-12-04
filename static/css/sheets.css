@@ -35,6 +35,8 @@
 .sh-status { font-size: 12px; color: var(--muted); }
 .sh-status.saved { color: var(--good); }
 .sh-status.error { color: var(--bad); }
+.sh-e2e { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; padding: 3px 9px; border-radius: 999px; background: var(--good-bg, color-mix(in srgb, var(--good) 14%, var(--surface))); color: var(--text); white-space: nowrap; }
+.sh-menu-note { margin: 4px 10px 6px; max-width: 220px; }
 .sh-menu-wrap { position: relative; }
 .sh-menu { position: absolute; right: 0; top: calc(100% + 6px); z-index: 30; min-width: 200px; display: flex; flex-direction: column; padding: 6px; background: var(--surface); border: 1px solid var(--border); border-radius: 12px; box-shadow: 0 10px 28px rgba(0,0,0,.16); }
 .sh-menu button { text-align: left; border: 0; background: transparent; padding: 9px 10px; border-radius: 8px; color: var(--text); }
@@ -74,10 +76,21 @@
 .sg-c.num { text-align: right; font-variant-numeric: tabular-nums; }
 .sg-c.err { color: var(--bad); text-align: center; }
 .sg-c.b { font-weight: 700; }
+.sg-c.i { font-style: italic; }
+/* frozen panes: pinned copies above the scrolling body, below the headers */
+.sg-frow, .sg-fcol, .sg-fboth, .sg-fhead { position: absolute; left: 0; top: 0; will-change: transform; }
+.sg-frow, .sg-fcol { z-index: 3; }
+.sg-fboth { z-index: 4; }
+.sg-colhead, .sg-rowhead { z-index: 6; }
+.sg-fhead { z-index: 7; }
+.sg-corner { z-index: 8; }
+.sg-cur.fz { z-index: 5; }
+.sg-c.fz-r { border-bottom: 2px solid color-mix(in srgb, var(--accent) 45%, var(--sh-line)); }
+.sg-c.fz-c { border-right: 2px solid color-mix(in srgb, var(--accent) 45%, var(--sh-line)); }
 .sg-c.secret { color: color-mix(in srgb, var(--accent) 70%, var(--muted)); letter-spacing: .1em; background: color-mix(in srgb, var(--surface-2) 70%, var(--surface)); }
 .sg-cur { position: absolute; z-index: 2; border: 2px solid var(--grid-active, var(--accent)); pointer-events: none; box-sizing: border-box; }
 .sg-sel { position: absolute; z-index: 1; background: color-mix(in srgb, var(--grid-active, var(--accent)) 12%, transparent); border: 1px solid var(--grid-active, var(--accent)); pointer-events: none; }
-.sg-edit { position: absolute; z-index: 5; box-sizing: border-box; border: 2px solid var(--grid-active, var(--accent)); padding: 0 5px; font: 13.5px/24px var(--font); background: var(--surface); color: var(--text); outline: none; box-shadow: 0 4px 14px rgba(0,0,0,.15); }
+.sg-edit { position: absolute; z-index: 9; box-sizing: border-box; border: 2px solid var(--grid-active, var(--accent)); padding: 0 5px; font: 13.5px/24px var(--font); background: var(--surface); color: var(--text); outline: none; box-shadow: 0 4px 14px rgba(0,0,0,.15); }
 .sg-keys { position: absolute; left: -9999px; top: 0; width: 1px; height: 1px; opacity: 0; }
 
 /* dialogs */
@@ -101,3 +114,14 @@
   .sh-tools .sh-sep, #sh-fx { display: none; }
   .sh-name { min-width: 56px; }
 }
+.sh-tools .sh-menu { left: 0; right: auto; }
+/* filter */
+.sg-h.flt { color: var(--text); font-weight: 700; box-shadow: inset 0 -3px 0 var(--accent); }
+.sg-h.flt::after { content: "▾"; margin-left: 3px; font-size: 9px; color: var(--accent); }
+.sg-rh.gap { box-shadow: inset 0 2px 0 var(--accent); }
+#sh-filter.on { background: color-mix(in srgb, var(--accent) 16%, var(--surface)); font-weight: 700; }
+.sh-fltlist { display: flex; flex-direction: column; gap: 2px; max-height: 45dvh; overflow: auto; margin: 6px 0 10px; border: 1px solid var(--border); border-radius: 10px; padding: 6px; }
+.sh-fltlist label { display: flex; align-items: center; gap: 8px; padding: 5px 6px; border-radius: 6px; font-size: 14px; cursor: pointer; }
+.sh-fltlist label:hover { background: var(--surface-2); }
+.sh-fltlist label span:nth-of-type(1) { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sh-fltlist label[hidden] { display: none; }

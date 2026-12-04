@@ -4,8 +4,12 @@
 //   g.setTab(tab)   g.refresh()   g.focus()   g.select("B4")   g.setRaw("B4", "=A1*2")   g.destroy()
 //
 // Keys: arrows / Tab / Enter move, Shift extends, type to replace, F2 or double-click edits, Delete clears,
-// Ctrl+C / Ctrl+X / Ctrl+V copy-cut-paste (works with Excel and Google Sheets), Ctrl+Z / Ctrl+Y undo-redo.
+// Ctrl+C / Ctrl+X / Ctrl+V copy-cut-paste (works with Excel and Google Sheets), Ctrl+Z / Ctrl+Y undo-redo,
+// Ctrl+B bold, Ctrl+I italic. Filters come from tab.filter (see filter.js): hidden rows are skipped on screen.
+// Freeze panes come from tab.freeze = { r, c } (rows / columns pinned at the top-left).
 import { addr, parseAddr, numToCol, isErr, shiftFormula, fromSerial } from "./formula.js";
+import { sortChanges, usedSize } from "./sort.js";
+import { hiddenRows, columnValues, activeColumns, rowIndex, rowAt } from "./filter.js";
 
 const ROW_H = 28, HEAD_H = 26, ROWHEAD_W = 46, DEF_W = 104, OVERSCAN = 4;
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
@@ -35,61 +39,86 @@ export function mountGrid(host, opts) {
   host.innerHTML = `<div class="sg" tabindex="-1">
     <div class="sg-scroll"><div class="sg-inner">
       <div class="sg-body"></div><div class="sg-sel" hidden></div><div class="sg-cur" hidden></div>
-      <div class="sg-colhead"></div><div class="sg-rowhead"></div><div class="sg-corner"></div>
+      <div class="sg-frow"></div><div class="sg-fcol"></div><div class="sg-fboth"></div>
+      <div class="sg-colhead"></div><div class="sg-rowhead"></div><div class="sg-fhead"></div><div class="sg-corner"></div>
       <input class="sg-edit" hidden spellcheck="false" autocomplete="off" aria-label="Edit cell">
     </div></div>
     <textarea class="sg-keys" aria-label="Spreadsheet: use arrow keys to move, type to edit" autocomplete="off" spellcheck="false"></textarea>
   </div>`;
   const root = host.querySelector(".sg"), scroll = root.querySelector(".sg-scroll"), inner = root.querySelector(".sg-inner");
   const body = root.querySelector(".sg-body"), colhead = root.querySelector(".sg-colhead"), rowhead = root.querySelector(".sg-rowhead"), corner = root.querySelector(".sg-corner");
+  const frow = root.querySelector(".sg-frow"), fcol = root.querySelector(".sg-fcol"), fboth = root.querySelector(".sg-fboth"), fhead = root.querySelector(".sg-fhead");
   const selEl = root.querySelector(".sg-sel"), curEl = root.querySelector(".sg-cur"), edit = root.querySelector(".sg-edit"), keys = root.querySelector(".sg-keys");
 
-  const S = { cur: { c: 1, r: 1 }, anchor: { c: 1, r: 1 }, editing: false, editFromFormulaBar: false, rows: 200, cols: 26, colX: [0], raf: 0, undo: [], redo: [], revealed: new Map(), clip: null };
+  const S = { cur: { c: 1, r: 1 }, anchor: { c: 1, r: 1 }, editing: false, editFromFormulaBar: false, rows: 200, cols: 26, colX: [0], raf: 0, undo: [], redo: [], revealed: new Map(), clip: null, hidden: [], hiddenSet: new Set(), maxR: 0, filterDirty: true };
 
   function measure() {
     let maxR = 0, maxC = 0;
     for (const a of Object.keys(tab.cells)) { const p = parseAddr(a); if (p) { if (p.r > maxR) maxR = p.r; if (p.c > maxC) maxC = p.c; } }
     S.rows = Math.min(100000, Math.max(200, maxR + 100, S.cur.r + 50));
+    S.maxR = maxR;
+    // Like Excel, the hidden set only changes when a filter is (re)applied, not on every edit.
+    if (S.filterDirty) { S.filterDirty = false; S.hidden = hiddenRows(tab.filter, maxR, shownText); S.hiddenSet = new Set(S.hidden); }
     S.cols = Math.min(200, Math.max(26, maxC + 4, S.cur.c + 4));
     S.colX = [0, 0];
     for (let c = 1; c <= S.cols; c++) S.colX[c + 1] = S.colX[c] + width(c);
     inner.style.width = ROWHEAD_W + S.colX[S.cols + 1] + "px";
-    inner.style.height = HEAD_H + S.rows * ROW_H + "px";
+    inner.style.height = HEAD_H + (S.rows - S.hidden.length) * ROW_H + "px";
   }
   const width = (c) => (tab.widths && tab.widths[c]) || DEF_W;
   const cellAt = (a) => tab.cells[a];
   const x0 = (c) => ROWHEAD_W + S.colX[c];
-  const y0 = (r) => HEAD_H + (r - 1) * ROW_H;
+  const y0 = (r) => HEAD_H + rowIndex(S.hidden, r) * ROW_H;
+  // What a cell shows (secrets stay masked), used for filter lists and matching.
+  const shownText = (c, r) => { const a = addr(c, r), cell = cellAt(a); if (cell == null || rawOf(cell) === "") return ""; return displayValue(calc.value(tab.id, a), cell); };
+  const fz = () => ({ r: Math.max(0, Math.min(50, (tab.freeze && tab.freeze.r) | 0)), c: Math.max(0, Math.min(20, (tab.freeze && tab.freeze.c) | 0)) });
+  // Where a cell sits inside .sg-inner right now: frozen cells ride along with the scroll.
+  const pos = (c, r) => { const f = fz(); return { left: x0(c) + (c <= f.c ? scroll.scrollLeft : 0), top: y0(r) + (r <= f.r ? scroll.scrollTop : 0) }; };
 
   function draw() {
     S.raf = 0;
     const st = scroll.scrollTop, sl = scroll.scrollLeft, vh = scroll.clientHeight, vw = scroll.clientWidth;
-    const r0 = Math.max(1, Math.floor(st / ROW_H) - OVERSCAN + 1), r1 = Math.min(S.rows, Math.ceil((st + vh) / ROW_H) + OVERSCAN);
+    const i0 = Math.max(0, Math.floor(st / ROW_H) - OVERSCAN), i1 = Math.min(S.rows - S.hidden.length - 1, Math.ceil((st + vh) / ROW_H) + OVERSCAN);
+    const rows = []; for (let i = i0, r = rowAt(S.hidden, i0); i <= i1 && r <= S.rows; i++, r++) { while (S.hiddenSet.has(r)) r++; rows.push(r); }
+    const frozenRows = (n) => { const out = []; for (let r = 1; r <= n; r++) if (!S.hiddenSet.has(r)) out.push(r); return out; };
+    const flt = new Set(activeColumns(tab.filter).map(([c]) => c));
     let c0 = 1; while (c0 < S.cols && S.colX[c0 + 1] < sl) c0++;
     let c1 = c0; while (c1 < S.cols && S.colX[c1] < sl + vw) c1++;
     c0 = Math.max(1, c0 - 1); c1 = Math.min(S.cols, c1 + 1);
-    let h = "";
-    const now = Date.now();
-    for (let r = r0; r <= r1; r++) {
-      for (let c = c0; c <= c1; c++) {
-        const a = numToCol(c) + r, cell = cellAt(a);
-        if (cell == null || ((rawOf(cell) === "" || rawOf(cell) == null) && !(typeof cell === "object" && cell.s))) { h += `<div class="sg-c" style="left:${x0(c)}px;top:${y0(r)}px;width:${width(c)}px"></div>`; continue; }
-        let v = calc.value(tab.id, a), cls = "sg-c";
-        const secret = cell && typeof cell === "object" && cell.s;
-        const shown = secret && S.revealed.get(a) > now ? displayValue(v, { ...cell, s: 0 }) : displayValue(v, cell);
-        if (typeof v === "number") cls += " num";
-        if (isErr(v)) cls += " err";
-        if (secret) cls += " secret";
-        if (cell && typeof cell === "object" && cell.b) cls += " b";
-        h += `<div class="${cls}" style="left:${x0(c)}px;top:${y0(r)}px;width:${width(c)}px">${esc(shown)}</div>`;
-      }
-    }
-    body.innerHTML = h;
+    const now = Date.now(), f = fz();
+    const cellHtml = (c, r) => {
+      const a = numToCol(c) + r, cell = cellAt(a);
+      let cls = "sg-c" + (r === f.r ? " fz-r" : "") + (c === f.c ? " fz-c" : "");
+      const at = `style="left:${x0(c)}px;top:${y0(r)}px;width:${width(c)}px"`;
+      if (cell == null || ((rawOf(cell) === "" || rawOf(cell) == null) && !(typeof cell === "object" && cell.s))) return `<div class="${cls}" ${at}></div>`;
+      const v = calc.value(tab.id, a);
+      const secret = cell && typeof cell === "object" && cell.s;
+      const shown = secret && S.revealed.get(a) > now ? displayValue(v, { ...cell, s: 0 }) : displayValue(v, cell);
+      if (typeof v === "number") cls += " num";
+      if (isErr(v)) cls += " err";
+      if (secret) cls += " secret";
+      if (cell && typeof cell === "object" && cell.b) cls += " b";
+      if (cell && typeof cell === "object" && cell.i) cls += " i";
+      return `<div class="${cls}" ${at}>${esc(shown)}</div>`;
+    };
+    const block = (rs, ca, cb) => { let s = ""; for (const r of rs) for (let c = ca; c <= cb; c++) s += cellHtml(c, r); return s; };
+    body.innerHTML = block(rows, c0, c1);
+    // Frozen panes: copies of the pinned rows / columns, moved with the scroll so they stay put on screen.
+    frow.innerHTML = f.r ? block(frozenRows(f.r), c0, c1) : ""; frow.style.transform = `translateY(${st}px)`;
+    fcol.innerHTML = f.c ? block(rows, 1, f.c) : ""; fcol.style.transform = `translateX(${sl}px)`;
+    fboth.innerHTML = f.r && f.c ? block(frozenRows(f.r), 1, f.c) : ""; fboth.style.transform = `translate(${sl}px,${st}px)`;
+    const colOn = (c) => c >= Math.min(S.cur.c, S.anchor.c) && c <= Math.max(S.cur.c, S.anchor.c);
+    const rowOn = (r) => r >= Math.min(S.cur.r, S.anchor.r) && r <= Math.max(S.cur.r, S.anchor.r);
+    let fh = "";
+    const gap = (r) => (r > 1 && S.hiddenSet.has(r - 1) ? " gap" : "");
+    for (let c = 1; c <= f.c; c++) fh += `<div class="sg-h${colOn(c) ? " on" : ""}${flt.has(c) ? " flt" : ""}" style="left:${x0(c)}px;top:0;width:${width(c)}px">${numToCol(c)}<span class="sg-rz" data-c="${c}"></span></div>`;
+    for (const r of frozenRows(f.r)) fh += `<div class="sg-rh${rowOn(r) ? " on" : ""}${gap(r)}" style="top:${y0(r)}px">${r}</div>`;
+    fhead.innerHTML = fh; fhead.style.transform = `translate(${sl}px,${st}px)`;
     let ch = "";
-    for (let c = c0; c <= c1; c++) ch += `<div class="sg-h${c >= Math.min(S.cur.c, S.anchor.c) && c <= Math.max(S.cur.c, S.anchor.c) ? " on" : ""}" style="left:${x0(c)}px;width:${width(c)}px">${numToCol(c)}<span class="sg-rz" data-c="${c}"></span></div>`;
+    for (let c = c0; c <= c1; c++) ch += `<div class="sg-h${colOn(c) ? " on" : ""}${flt.has(c) ? " flt" : ""}" style="left:${x0(c)}px;width:${width(c)}px">${numToCol(c)}<span class="sg-rz" data-c="${c}"></span></div>`;
     colhead.innerHTML = ch; colhead.style.transform = `translateY(${st}px)`;
     let rh = "";
-    for (let r = r0; r <= r1; r++) rh += `<div class="sg-rh${r >= Math.min(S.cur.r, S.anchor.r) && r <= Math.max(S.cur.r, S.anchor.r) ? " on" : ""}" style="top:${y0(r)}px">${r}</div>`;
+    for (const r of rows) rh += `<div class="sg-rh${rowOn(r) ? " on" : ""}${gap(r)}" style="top:${y0(r)}px">${r}</div>`;
     rowhead.innerHTML = rh; rowhead.style.transform = `translateX(${sl}px)`;
     corner.style.transform = `translate(${sl}px,${st}px)`;
     placeSelection();
@@ -97,20 +126,25 @@ export function mountGrid(host, opts) {
   const schedule = () => { if (!S.raf) S.raf = requestAnimationFrame(draw); };
 
   function placeSelection() {
-    const { c, r } = S.cur;
+    const { c, r } = S.cur, f = fz(), p = pos(c, r);
     curEl.hidden = false;
-    Object.assign(curEl.style, { left: x0(c) - 1 + "px", top: y0(r) - 1 + "px", width: width(c) + 1 + "px", height: ROW_H + 1 + "px" });
+    curEl.classList.toggle("fz", r <= f.r || c <= f.c);
+    Object.assign(curEl.style, { left: p.left - 1 + "px", top: p.top - 1 + "px", width: width(c) + 1 + "px", height: ROW_H + 1 + "px" });
     const ca = Math.min(c, S.anchor.c), cb = Math.max(c, S.anchor.c), ra = Math.min(r, S.anchor.r), rb = Math.max(r, S.anchor.r);
     selEl.hidden = ca === cb && ra === rb;
-    if (!selEl.hidden) Object.assign(selEl.style, { left: x0(ca) + "px", top: y0(ra) + "px", width: S.colX[cb + 1] - S.colX[ca] + "px", height: (rb - ra + 1) * ROW_H + "px" });
+    if (!selEl.hidden) Object.assign(selEl.style, { left: x0(ca) + "px", top: y0(ra) + "px", width: S.colX[cb + 1] - S.colX[ca] + "px", height: y0(rb) - y0(ra) + ROW_H + "px" });
   }
   function ensureVisible() {
-    const { c, r } = S.cur;
-    const top = y0(r) - HEAD_H, left = S.colX[c];
-    if (top < scroll.scrollTop) scroll.scrollTop = top;
-    else if (top + ROW_H > scroll.scrollTop + scroll.clientHeight - HEAD_H) scroll.scrollTop = top + ROW_H - scroll.clientHeight + HEAD_H + 2;
-    if (left < scroll.scrollLeft) scroll.scrollLeft = left;
-    else if (left + width(c) > scroll.scrollLeft + scroll.clientWidth - ROWHEAD_W) scroll.scrollLeft = left + width(c) - scroll.clientWidth + ROWHEAD_W + 2;
+    const { c, r } = S.cur, f = fz();
+    const fh = f.r * ROW_H, fw = S.colX[f.c + 1] || 0, top = y0(r) - HEAD_H, left = S.colX[c];
+    if (r > f.r) {
+      if (top - fh < scroll.scrollTop) scroll.scrollTop = top - fh;
+      else if (top + ROW_H > scroll.scrollTop + scroll.clientHeight - HEAD_H) scroll.scrollTop = top + ROW_H - scroll.clientHeight + HEAD_H + 2;
+    }
+    if (c > f.c) {
+      if (left - fw < scroll.scrollLeft) scroll.scrollLeft = left - fw;
+      else if (left + width(c) > scroll.scrollLeft + scroll.clientWidth - ROWHEAD_W) scroll.scrollLeft = left + width(c) - scroll.clientWidth + ROWHEAD_W + 2;
+    }
   }
   const curAddr = () => addr(S.cur.c, S.cur.r);
   function notifySelect() {
@@ -123,7 +157,9 @@ export function mountGrid(host, opts) {
   }
   function move(dc, dr, extend) {
     if (S.editing) commit();
-    S.cur = { c: Math.max(1, Math.min(200, S.cur.c + dc)), r: Math.max(1, Math.min(100000, S.cur.r + dr)) };
+    let r = S.cur.r; // step row by row so filtered-out rows are skipped
+    for (let n = Math.abs(dr), d = Math.sign(dr); n > 0; n--) { let nr = r + d; while (S.hiddenSet.has(nr)) nr += d; if (nr < 1 || nr > 100000) break; r = nr; }
+    S.cur = { c: Math.max(1, Math.min(200, S.cur.c + dc)), r };
     if (!extend) S.anchor = { ...S.cur };
     if (S.cur.r > S.rows - 20 || S.cur.c > S.cols - 2) measure();
     ensureVisible(); schedule(); notifySelect();
@@ -140,7 +176,7 @@ export function mountGrid(host, opts) {
     const real = changes.filter((x) => JSON.stringify(x.before ?? null) !== JSON.stringify(x.after ?? null));
     if (!real.length) return;
     for (const x of real) {
-      if (x.after == null || rawOf(x.after) === "" && !(typeof x.after === "object" && (x.after.f || x.after.s || x.after.b))) delete tab.cells[x.a];
+      if (x.after == null || rawOf(x.after) === "" && !(typeof x.after === "object" && (x.after.f || x.after.s || x.after.b || x.after.i))) delete tab.cells[x.a];
       else tab.cells[x.a] = x.after;
       calc.changed(tab.id, x.a);
     }
@@ -155,7 +191,8 @@ export function mountGrid(host, opts) {
     const a = curAddr(), cell = cellAt(a);
     S.editing = true;
     edit.hidden = false;
-    Object.assign(edit.style, { left: x0(S.cur.c) + "px", top: y0(S.cur.r) + "px", width: Math.max(width(S.cur.c), 160) + "px", height: ROW_H + "px" });
+    const p = pos(S.cur.c, S.cur.r);
+    Object.assign(edit.style, { left: p.left + "px", top: p.top + "px", width: Math.max(width(S.cur.c), 160) + "px", height: ROW_H + "px" });
     edit.value = initial != null ? initial : String(rawOf(cell) ?? "");
     edit.focus();
     const n = edit.value.length; edit.setSelectionRange(n, n);
@@ -212,19 +249,22 @@ export function mountGrid(host, opts) {
   ro && ro.observe(scroll);
   function hit(e) {
     const rect = inner.getBoundingClientRect();
-    const x = e.clientX - rect.left - ROWHEAD_W, y = e.clientY - rect.top - HEAD_H;
+    const f = fz();
+    let x = e.clientX - rect.left - ROWHEAD_W, y = e.clientY - rect.top - HEAD_H;
+    if (f.c && x - scroll.scrollLeft < S.colX[f.c + 1]) x -= scroll.scrollLeft; // a click on a frozen column
+    if (f.r && y - scroll.scrollTop < f.r * ROW_H) y -= scroll.scrollTop;      // a click on a frozen row
     let c = 1; while (c < S.cols && S.colX[c + 1] <= x) c++;
-    return { c: Math.max(1, c), r: Math.max(1, Math.floor(y / ROW_H) + 1) };
+    return { c: Math.max(1, c), r: rowAt(S.hidden, Math.max(0, Math.floor(y / ROW_H))) };
   }
   let dragging = false;
   inner.addEventListener("pointerdown", (e) => {
     if (e.target === edit) return;
     const rz = e.target.closest(".sg-rz");
     if (rz) { startResize(e, +rz.dataset.c); return; }
-    if (e.target.closest(".sg-colhead") || e.target.closest(".sg-rowhead") || e.target.closest(".sg-corner")) {
+    if (e.target.closest(".sg-h") || e.target.closest(".sg-rh") || e.target.closest(".sg-corner")) {
       const p = hit(e);
-      if (e.target.closest(".sg-colhead")) { S.anchor = { c: p.c, r: 1 }; S.cur = { c: p.c, r: Math.max(1, S.rows - 100) }; }
-      else if (e.target.closest(".sg-rowhead")) { S.anchor = { c: 1, r: p.r }; S.cur = { c: Math.max(1, S.cols - 4), r: p.r }; }
+      if (e.target.closest(".sg-h")) { S.anchor = { c: p.c, r: 1 }; S.cur = { c: p.c, r: Math.max(1, S.rows - 100) }; }
+      else if (e.target.closest(".sg-rh")) { S.anchor = { c: 1, r: p.r }; S.cur = { c: Math.max(1, S.cols - 4), r: p.r }; }
       schedule(); notifySelect(); keys.focus({ preventScroll: true }); e.preventDefault(); return;
     }
     if (S.editing) commit();
@@ -240,7 +280,7 @@ export function mountGrid(host, opts) {
   function onDrag(e) { if (!dragging) return; const p = hit(e); if (p.c !== S.cur.c || p.r !== S.cur.r) { S.cur = p; schedule(); notifySelect(); } }
   function onUp() { dragging = false; }
   inner.addEventListener("dblclick", (e) => {
-    if (e.target.closest(".sg-colhead,.sg-rowhead")) return;
+    if (e.target.closest(".sg-h,.sg-rh,.sg-corner")) return;
     const a = curAddr(), cell = cellAt(a);
     if (cell && typeof cell === "object" && cell.s) { S.revealed.set(a, Date.now() + 10000); schedule(); setTimeout(schedule, 10050); return; }
     startEdit();
@@ -260,6 +300,7 @@ export function mountGrid(host, opts) {
       if (k === "y") { e.preventDefault(); undo(true); return; }
       if (k === "a") { e.preventDefault(); S.anchor = { c: 1, r: 1 }; S.cur = { c: S.cols, r: S.rows }; schedule(); notifySelect(); return; }
       if (k === "b") { e.preventDefault(); toggle("b"); return; }
+      if (k === "i") { e.preventDefault(); toggle("i"); return; }
       if (k === "arrowdown" || k === "arrowup" || k === "arrowleft" || k === "arrowright") { e.preventDefault(); jump(k, e.shiftKey); return; }
       return; // let copy / cut / paste events fire
     }
@@ -310,18 +351,57 @@ export function mountGrid(host, opts) {
       const a = addr(c, r), before = cellAt(a);
       const base = before && typeof before === "object" ? { ...before } : { v: before ?? "" };
       if (on === false || on === null || on === "") delete base[prop]; else base[prop] = on === true ? 1 : on;
-      const keep = base.f || base.s || base.b;
+      const keep = base.f || base.s || base.b || base.i;
       ch.push({ a, before, after: keep ? base : (base.v === "" ? undefined : base.v) });
     }
     apply(ch);
   }
 
+  // Sort: a multi-row selection sorts just those rows; otherwise every used row below the header row.
+  function sort(dir, header = true) {
+    if (opts.readOnly) return 0;
+    const sel = rangeAddr(), { maxR, maxC } = usedSize(tab.cells);
+    // A whole-column click selects far past the data: treat that like "sort the sheet".
+    const own = sel.rb > sel.ra && sel.rb <= maxR;
+    const range = own ? { ca: sel.ca, cb: Math.min(sel.cb, Math.max(sel.ca, maxC)), ra: sel.ra, rb: sel.rb } : { ca: 1, cb: Math.max(1, maxC), ra: header ? 2 : 1, rb: maxR };
+    if (range.rb <= range.ra) return 0;
+    const skip = S.hidden.length ? (r) => S.hiddenSet.has(r) : null; // filtered: reorder visible rows only
+    const ch = sortChanges(tab.cells, range, S.cur.c, dir, (a) => calc.value(tab.id, a), skip);
+    if (!ch.length) return 0;
+    apply(ch);
+    return ch.length / (range.cb - range.ca + 1);
+  }
+  function setFreeze(r, c) {
+    if (r == null) { r = S.cur.r - 1; c = S.cur.c - 1; } // "up to the current cell"
+    tab.freeze = r || c ? { r: Math.max(0, r | 0), c: Math.max(0, c | 0) } : undefined;
+    measure(); ensureVisible(); schedule();
+    opts.onLayout && opts.onLayout();
+  }
+  function setFilter(c, hide) { // hide: shown values to hide in column c ([] or null clears it)
+    const next = { ...(tab.filter || {}) };
+    if (hide && hide.length) next[c] = { hide: [...hide] }; else delete next[c];
+    tab.filter = Object.keys(next).length ? next : undefined;
+    S.filterDirty = true;
+    if (S.hiddenSet.has(S.cur.r)) { S.cur = { c: S.cur.c, r: 1 }; S.anchor = { ...S.cur }; }
+    measure();
+    if (S.hiddenSet.has(S.cur.r)) { S.cur = { c: S.cur.c, r: 1 }; S.anchor = { ...S.cur }; }
+    ensureVisible(); schedule(); notifySelect();
+    opts.onLayout && opts.onLayout();
+  }
+
   measure(); schedule();
   return {
-    setTab(t) { tab = t; S.undo = []; S.redo = []; S.cur = { c: 1, r: 1 }; S.anchor = { c: 1, r: 1 }; scroll.scrollTop = 0; scroll.scrollLeft = 0; measure(); schedule(); notifySelect(); },
+    setTab(t) { tab = t; S.filterDirty = true; S.undo = []; S.redo = []; S.cur = { c: 1, r: 1 }; S.anchor = { c: 1, r: 1 }; scroll.scrollTop = 0; scroll.scrollLeft = 0; measure(); schedule(); notifySelect(); },
     refresh() { measure(); schedule(); },
     focus() { keys.focus({ preventScroll: true }); },
-    select, setRaw, toggle, undo, startEdit,
+    select, setRaw, toggle, undo, startEdit, sort, setFreeze, freeze: fz, setFilter,
+    filterValues: (c) => columnValues(c, S.maxR, shownText),
+    filterOf: (c) => (tab.filter && tab.filter[c] ? tab.filter[c].hide : []),
+    filteredCount: () => activeColumns(tab.filter).length,
+    hiddenCount: () => S.hidden.length,
+    isHidden: (r) => S.hiddenSet.has(r),
+    tabObj: () => tab,
+    clearFilters() { tab.filter = undefined; S.filterDirty = true; measure(); ensureVisible(); schedule(); notifySelect(); opts.onLayout && opts.onLayout(); },
     current: curAddr, range: rangeAddr,
     destroy() { window.removeEventListener("pointermove", onDrag); window.removeEventListener("pointerup", onUp); ro && ro.disconnect(); host.innerHTML = ""; },
   };

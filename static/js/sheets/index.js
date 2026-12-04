@@ -188,7 +188,7 @@ function openBook(bookId, tabId) {
   const getTab = (k) => {
     const list = tabsOf(view.book);
     const t = list.find((x) => x.id === k) || list.find((x) => x.data.name.toLowerCase() === String(k).toLowerCase());
-    return t ? { id: t.id, name: t.data.name, cells: t.data.cells || (t.data.cells = {}), widths: t.data.widths } : null;
+    return t ? { id: t.id, name: t.data.name, cells: t.data.cells || (t.data.cells = {}), widths: t.data.widths, freeze: t.data.freeze, filter: t.data.filter } : null;
   };
   calc = new Calc(getTab);
   root.innerHTML = `<section class="sh-ed">
@@ -196,6 +196,7 @@ function openBook(bookId, tabId) {
       <button type="button" class="link-btn" id="sh-back">← All workbooks</button>
       <h1 class="sh-title" id="sh-title" title="Rename">${esc(b.data.name)}</h1>
       <span id="sh-status" class="sh-status saved"></span>
+      ${ctx.store.isDemo || ctx.store.isLocal ? "" : `<span class="sh-e2e" title="Cells are encrypted on this device before they're saved. We can't read them.">${LOCK} End-to-end encrypted</span>`}
       <span class="spacer"></span>
       <div class="sh-menu-wrap"><button type="button" id="sh-export" aria-haspopup="menu">Export ▾</button>
         <div class="sh-menu" id="sh-export-menu" role="menu" hidden><button type="button" role="menuitem" data-exp="xlsx">Excel (.xlsx), all tabs</button><button type="button" role="menuitem" data-exp="csv">CSV, this tab</button></div></div>
@@ -204,11 +205,23 @@ function openBook(bookId, tabId) {
       <button type="button" data-undo title="Undo (Ctrl+Z)" aria-label="Undo">↶</button><button type="button" data-redo title="Redo (Ctrl+Y)" aria-label="Redo">↷</button>
       <span class="sh-sep"></span>
       <button type="button" data-tog="b" title="Bold (Ctrl+B)" aria-label="Bold"><b>B</b></button>
+      <button type="button" data-tog="i" title="Italic (Ctrl+I)" aria-label="Italic"><i>I</i></button>
       <button type="button" data-fmt="inr" title="Rupees">₹</button><button type="button" data-fmt="usd" title="Dollars">$</button>
       <button type="button" data-fmt="pct" title="Percent">%</button><button type="button" data-fmt="num" title="Number with commas">1,000</button>
       <button type="button" data-fmt="date" title="Date">Date</button><button type="button" data-fmt="" title="Clear number format">Plain</button>
       <span class="sh-sep"></span>
       <button type="button" data-tog="s" class="sh-secret-btn" title="Hide the value (double-click a cell to reveal for 10 seconds)">Make secret</button>
+      <span class="sh-sep"></span>
+      <div class="sh-menu-wrap"><button type="button" id="sh-sort" aria-haspopup="menu">Sort ▾</button>
+        <div class="sh-menu" id="sh-sort-menu" role="menu" hidden>
+          <button type="button" role="menuitem" data-sort="asc">A → Z by this column</button><button type="button" role="menuitem" data-sort="desc">Z → A by this column</button>
+          <p class="sh-menu-note muted small">Row 1 stays put as the header. Select rows first to sort only those.</p></div></div>
+      <button type="button" id="sh-filter" title="Show only some rows, by the values in this column">Filter</button>
+      <div class="sh-menu-wrap"><button type="button" id="sh-freeze" aria-haspopup="menu">Freeze ▾</button>
+        <div class="sh-menu" id="sh-freeze-menu" role="menu" hidden>
+          <button type="button" role="menuitem" data-fz="1,0">Top row</button><button type="button" role="menuitem" data-fz="2,0">Top 2 rows</button>
+          <button type="button" role="menuitem" data-fz="0,1">First column</button><button type="button" role="menuitem" data-fz="cur">Up to the selected cell</button>
+          <button type="button" role="menuitem" data-fz="0,0">No frozen panes</button></div></div>
       <span class="spacer"></span>
       <button type="button" id="sh-fx" title="Functions" aria-haspopup="dialog">fx list</button>
     </div>
@@ -228,6 +241,11 @@ function openBook(bookId, tabId) {
     tab: t, calc,
     onChange: () => { const rec = tabRec(view.tab); rec.data.cells = getTab(view.tab).cells; queueSave(view.tab); },
     onWidth: () => { const rec = tabRec(view.tab); rec.data.widths = getTab(view.tab).widths; queueSave(view.tab); },
+    onLayout: () => {
+      const rec = tabRec(view.tab), live = grid.tabObj();
+      for (const k of ["freeze", "filter"]) { if (live[k]) rec.data[k] = live[k]; else delete rec.data[k]; }
+      queueSave(view.tab); filterLabel();
+    },
     onSelect: (a, raw, cell, range) => {
       nameBox.textContent = range.label;
       if (document.activeElement !== formula) formula.value = cell && typeof cell === "object" && cell.s ? "" : raw;
@@ -253,8 +271,24 @@ function openBook(bookId, tabId) {
   root.querySelectorAll("[data-fmt]").forEach((b) => (b.onclick = () => { grid.toggle("f", b.dataset.fmt || ""); grid.focus(); }));
   root.querySelector("#sh-fx").onclick = fxList;
   const exp = root.querySelector("#sh-export"), menu = root.querySelector("#sh-export-menu");
-  exp.onclick = () => { menu.hidden = !menu.hidden; };
-  document.addEventListener("click", (e) => { if (!e.target.closest(".sh-menu-wrap") && menu) menu.hidden = true; }, { once: false });
+  const menus = [[exp, menu], [root.querySelector("#sh-sort"), root.querySelector("#sh-sort-menu")], [root.querySelector("#sh-freeze"), root.querySelector("#sh-freeze-menu")]];
+  menus.forEach(([btn, m]) => (btn.onclick = () => { const open = m.hidden; menus.forEach(([, x]) => (x.hidden = true)); m.hidden = !open; }));
+  document.addEventListener("click", (e) => { const w = e.target.closest(".sh-menu-wrap"); menus.forEach(([, m]) => { if (!w || !w.contains(m)) m.hidden = true; }); });
+  root.querySelectorAll("[data-sort]").forEach((b) => (b.onclick = () => {
+    menus[1][1].hidden = true;
+    const n = grid.sort(b.dataset.sort);
+    if (!n) notice("Nothing to sort yet: add a few rows under the header first.");
+    else ctx.track && ctx.track("sheets:sort");
+    grid.focus();
+  }));
+  root.querySelector("#sh-filter").onclick = filterDialog;
+  filterLabel();
+  root.querySelectorAll("[data-fz]").forEach((b) => (b.onclick = () => {
+    menus[2][1].hidden = true;
+    if (b.dataset.fz === "cur") grid.setFreeze(); else { const [r, c] = b.dataset.fz.split(",").map(Number); grid.setFreeze(r, c); }
+    ctx.track && ctx.track("sheets:freeze");
+    grid.focus();
+  }));
   menu.querySelectorAll("[data-exp]").forEach((b) => (b.onclick = () => {
     menu.hidden = true;
     const bk = bookRec(view.book), list = tabsOf(view.book).map((x) => getTab(x.id)), v = (tid, a) => calc.value(tid, a);
@@ -268,6 +302,44 @@ function openBook(bookId, tabId) {
   ctx.track && ctx.track("sheets:open");
 }
 
+function filterLabel() {
+  const b = root && root.querySelector("#sh-filter"); if (!b || !grid) return;
+  const n = grid.filteredCount(), hid = grid.hiddenCount();
+  b.textContent = n ? `Filter (${n})` : "Filter";
+  b.classList.toggle("on", !!n);
+  b.title = n ? `${hid} row${hid === 1 ? "" : "s"} hidden by filters` : "Show only some rows, by the values in this column";
+}
+
+// Filter the column the cursor is in: tick the values to keep. Row 1 is treated as the header.
+function filterDialog() {
+  const c = parseAddr(grid.current()).c, col = addr(c, 1).replace(/\d+$/, "");
+  const head = rawOf(tabRec(view.tab).data.cells[addr(c, 1)]);
+  const values = grid.filterValues(c), hidden = new Set(grid.filterOf(c));
+  if (!values.length) { notice("Nothing to filter yet: add a few rows under the header first."); return; }
+  const more = grid.filteredCount() - (hidden.size ? 1 : 0);
+  const shown = values.slice(0, 500);
+  const back = modal(`<h2>Filter column ${col}${head ? ` · ${esc(String(head).slice(0, 40))}` : ""}</h2>
+    <p class="muted small">Tick the values to show. Row 1 stays as the header. Formulas still count hidden rows.</p>
+    ${values.length > 8 ? `<input type="search" id="flt-q" placeholder="Search values" aria-label="Search values">` : ""}
+    <p class="row small"><button type="button" class="link-btn" id="flt-all">Select all</button><button type="button" class="link-btn" id="flt-none">Clear</button></p>
+    <div class="sh-fltlist" id="flt-list">${shown.map((v, i) => `<label data-v="${esc(v.value.toLowerCase())}"><input type="checkbox" data-i="${i}" ${hidden.has(v.value) ? "" : "checked"}> <span>${v.value === "" ? '<em class="muted">(blank)</em>' : esc(v.value)}</span><span class="muted small">${v.count}</span></label>`).join("")}</div>
+    ${values.length > 500 ? `<p class="muted small">Showing the first 500 of ${values.length} values.</p>` : ""}
+    <p class="row"><button type="button" class="primary" id="flt-ok">Apply</button>${hidden.size ? '<button type="button" id="flt-clear">Clear this filter</button>' : ""}${more > 0 ? `<button type="button" class="link-btn" id="flt-clearall">Clear all filters</button>` : ""}</p>`);
+  const boxes = [...back.querySelectorAll("[data-i]")];
+  const q = back.querySelector("#flt-q");
+  if (q) { q.oninput = () => back.querySelectorAll("#flt-list label").forEach((l) => (l.hidden = !l.dataset.v.includes(q.value.toLowerCase()))); q.focus(); }
+  const visibleBoxes = () => boxes.filter((b) => !b.closest("label").hidden);
+  back.querySelector("#flt-all").onclick = () => visibleBoxes().forEach((b) => (b.checked = true));
+  back.querySelector("#flt-none").onclick = () => visibleBoxes().forEach((b) => (b.checked = false));
+  back.querySelector("#flt-ok").onclick = () => {
+    const hide = boxes.filter((b) => !b.checked).map((b) => shown[+b.dataset.i].value);
+    if (hide.length === values.length) { notice("Keep at least one value ticked."); return; }
+    back.close(); grid.setFilter(c, hide); ctx.track && ctx.track("sheets:filter");
+  };
+  const cl = back.querySelector("#flt-clear"); if (cl) cl.onclick = () => { back.close(); grid.setFilter(c, []); };
+  const ca = back.querySelector("#flt-clearall"); if (ca) ca.onclick = () => { back.close(); grid.clearFilters(); };
+}
+
 function aggregate(range) {
   const el = root.querySelector("#sh-agg"); if (!el) return;
   const { ca, cb, ra, rb } = range;
@@ -276,6 +348,7 @@ function aggregate(range) {
   const cells = (cb - ca + 1) * (rb - ra + 1);
   if (cells > 20000) { el.textContent = ""; return; }
   for (let r = ra; r <= rb; r++) for (let c = ca; c <= cb; c++) {
+    if (grid && grid.isHidden(r)) continue; // like Excel's status bar: visible cells only
     const v = calc.value(view.tab, addr(c, r));
     if (v != null && v !== "") count++;
     if (typeof v === "number") { sum += v; n++; }
@@ -300,7 +373,7 @@ function switchTab(id) {
   view.tab = id;
   const b = bookRec(view.book); b.data.active = id;
   const t = tabRec(id);
-  grid.setTab({ id: t.id, name: t.data.name, cells: t.data.cells || (t.data.cells = {}), widths: t.data.widths });
+  grid.setTab({ id: t.id, name: t.data.name, cells: t.data.cells || (t.data.cells = {}), widths: t.data.widths, freeze: t.data.freeze, filter: t.data.filter });
   drawTabs(); grid.focus();
 }
 async function addTab() {

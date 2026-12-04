@@ -63,8 +63,10 @@ On 4 Dec the statuses below were checked against the code: `static/js/sheets/*`,
 | 3-D ranges (`SUM(Jan:Dec!C10)`) | ⬜ | Was in the plan's examples |
 | Array formulas, named ranges | ⬜ | |
 | Formats: ₹, $, %, 1,000, date, bold | 🧪 | |
-| Italic | ⬜ | Shown in the D5 wireframe toolbar |
-| Sort, Filter, Freeze panes | ⬜ | Shown in the D5 wireframe toolbar. Not in the code. |
+| Italic | 🧪 | Toolbar **I** button and Ctrl+I. Stored as `cell.i`. |
+| Sort | 🧪 | Sort ▾: A→Z or Z→A by the selected column. Row 1 stays as the header; if several rows are selected, only those are sorted. Numbers come before text and blanks go last. Relative references in moved formulas shift with their row. When a filter is on, only the visible rows are reordered; hidden rows stay in place (as in Excel). Code in `sort.js`; 1 engine test. Tracked as `sheets:sort`. |
+| Freeze panes | 🧪 | Freeze ▾: top row, top 2 rows, first column, up to the selected cell, or none. Saved per tab as `freeze: {r, c}` inside the encrypted tab record. Tracked as `sheets:freeze`. Needs a browser check (scrolling, clicks and editing in frozen cells). |
+| Filter | 🧪 | **Filter** button: tick which values of the current column to show (search, select all / clear, counts, "(blank)"). Several columns can be filtered at once. Row 1 is the header. Saved per tab as `filter: {col: {hide: [...]}}` in the encrypted tab record. Like Excel: formulas still count hidden rows, the Sum/Count bar counts only visible ones, and an edit doesn't re-hide its row until the filter is applied again. Secret cells show as •••••• in the list, never their value. Filtered columns get a ▾ in their header and an accent line marks hidden-row gaps. Code in `filter.js`; 1 test. Tracked as `sheets:filter`. |
 | Conditional formatting, data validation, charts, pivots | ⏸ | |
 | Macros / VBA | ⏸ | Not planned. State it on the pricing page. |
 | Copy/paste with Excel and Google Sheets, undo/redo, keyboard navigation, column resize | 🧪 | |
@@ -172,7 +174,7 @@ On 4 Dec the statuses below were checked against the code: `static/js/sheets/*`,
 | D2 Notebook | 🟡 | Same as D1 |
 | D3 Review | 🟡 | No "＋ Add card" or "Edit board" yet ("More analysis" opens the v1 review instead) |
 | D4 Sheets home | 🟡 | Built. Differences: no "Free plan · 1 workbook · 1 tab" chip; the founding strip copy promises history and sharing, which aren't built |
-| D5 Sheets editor | 🟡 | Missing History, Share, Italic, Sort, Filter, Freeze, the "End-to-end encrypted" chip. The paywall copy is close. |
+| D5 Sheets editor | 🟡 | Missing History and Share (both ⏸). Italic, Sort, Freeze, Filter and the encrypted chip were added on 4 Dec (🧪). The paywall copy is close. |
 | Plan, Settings, Accounts, Import screens | 🟡 | v1 layouts in v2 colours. No wireframes yet |
 | Billing a card from v2 | 🟡 | Uses a browser prompt; should be an inline form |
 | Fonts | 🟡 | System rounded stack until the font files are added |
@@ -603,9 +605,10 @@ The source of truth is the editable canvas, https://claude.ai/artifact/RkGhQ3UEV
 - [x] Tab bar with a locked ＋ for free users
 - [x] Sum · Count status bar
 - [x] Paywall modal: title, copy, price, Unlock / Not now, encryption line
-- [ ] "🔒 End-to-end encrypted" chip next to Saved
-- [ ] Italic button
-- [ ] Sort ▾, Filter, Freeze ▾
+- [x] "🔒 End-to-end encrypted" chip next to Saved (hidden in demo and browser-only mode)
+- [x] Italic button
+- [x] Sort ▾, Freeze ▾
+- [x] Filter
 - [ ] History button (needs version history, ⏸)
 - [ ] Share button (needs sharing, ⏸)
 - [ ] Paywall copy: keep "90-day history and family sharing" out until they ship; the live copy already does this
