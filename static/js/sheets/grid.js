@@ -5,11 +5,13 @@
 //
 // Keys: arrows / Tab / Enter move, Shift extends, type to replace, F2 or double-click edits, Delete clears,
 // Ctrl+C / Ctrl+X / Ctrl+V copy-cut-paste (works with Excel and Google Sheets), Ctrl+Z / Ctrl+Y undo-redo,
-// Ctrl+B bold, Ctrl+I italic. Filters come from tab.filter (see filter.js): hidden rows are skipped on screen.
+// Ctrl+B bold, Ctrl+I italic, Ctrl+U underline, Ctrl+5 strikethrough, Ctrl+D / Ctrl+R fill down / right.
+// Cell formats: b i u x(strike) al(l|c|r) ind fs bg fc dp(decimals) f(number format) s(secret). Filters come from tab.filter (see filter.js): hidden rows are skipped on screen.
 // Freeze panes come from tab.freeze = { r, c } (rows / columns pinned at the top-left).
 import { addr, parseAddr, numToCol, isErr, shiftFormula, fromSerial } from "./formula.js";
 import { sortChanges, usedSize } from "./sort.js";
 import { hiddenRows, columnValues, activeColumns, rowIndex, rowAt } from "./filter.js";
+import { hasFmt, tidy, fillChanges, transpose } from "./editing.js";
 
 const ROW_H = 28, HEAD_H = 26, ROWHEAD_W = 46, DEF_W = 104, OVERSCAN = 4;
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
@@ -21,13 +23,16 @@ export function displayValue(v, cell) {
   if (isErr(v)) return v.code;
   if (cell && typeof cell === "object" && cell.s) return "••••••";
   const f = cell && typeof cell === "object" ? cell.f : null;
+  const dp = cell && typeof cell === "object" && cell.dp != null ? cell.dp : null; // fixed decimals (Home › Number)
+  const dig = (min, max) => (dp == null ? { minimumFractionDigits: min, maximumFractionDigits: max } : { minimumFractionDigits: dp, maximumFractionDigits: dp });
   if (typeof v === "boolean") return v ? "TRUE" : "FALSE";
   if (typeof v === "number") {
-    if (f === "inr") return (v < 0 ? "-₹" : "₹") + Math.abs(v).toLocaleString("en-IN", { maximumFractionDigits: 2 });
-    if (f === "usd") return (v < 0 ? "-$" : "$") + Math.abs(v).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-    if (f === "pct") return (v * 100).toLocaleString("en-IN", { maximumFractionDigits: 2 }) + "%";
+    if (f === "inr") return (v < 0 ? "-₹" : "₹") + Math.abs(v).toLocaleString("en-IN", dig(0, 2));
+    if (f === "usd") return (v < 0 ? "-$" : "$") + Math.abs(v).toLocaleString("en-US", dig(2, 2));
+    if (f === "pct") return (v * 100).toLocaleString("en-IN", dig(0, 2)) + "%";
     if (f === "date") { const d = fromSerial(v); return `${String(d.d).padStart(2, "0")} ${["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"][d.m - 1]} ${d.y}`; }
-    if (f === "num") return v.toLocaleString("en-IN", { maximumFractionDigits: 2 });
+    if (f === "num") return v.toLocaleString("en-IN", dig(0, 2));
+    if (dp != null) return v.toFixed(dp);
     return Number.isInteger(v) ? String(v) : String(+v.toPrecision(10));
   }
   return String(v);
@@ -97,9 +102,18 @@ export function mountGrid(host, opts) {
       if (typeof v === "number") cls += " num";
       if (isErr(v)) cls += " err";
       if (secret) cls += " secret";
-      if (cell && typeof cell === "object" && cell.b) cls += " b";
-      if (cell && typeof cell === "object" && cell.i) cls += " i";
-      return `<div class="${cls}" ${at}>${esc(shown)}</div>`;
+      let css = "";
+      if (cell && typeof cell === "object") {
+        if (cell.b) cls += " b";
+        if (cell.i) cls += " i";
+        if (cell.u || cell.x) css += `text-decoration:${cell.u ? "underline " : ""}${cell.x ? "line-through" : ""};`;
+        if (cell.al) css += `text-align:${{ l: "left", c: "center", r: "right" }[cell.al] || "left"};`;
+        if (cell.ind) css += `padding-left:${6 + 12 * cell.ind}px;`;
+        if (cell.fs) css += `font-size:${+cell.fs * 1.2}px;`;
+        if (cell.fc && /^#[0-9a-f]{3,8}$/i.test(cell.fc)) css += `color:${cell.fc};`;
+        if (cell.bg && /^#[0-9a-f]{3,8}$/i.test(cell.bg)) css += `background:${cell.bg};`;
+      }
+      return `<div class="${cls}" ${css ? at.replace(/"$/, css + '"') : at}>${esc(shown)}</div>`;
     };
     const block = (rs, ca, cb) => { let s = ""; for (const r of rs) for (let c = ca; c <= cb; c++) s += cellHtml(c, r); return s; };
     body.innerHTML = block(rows, c0, c1);
@@ -176,7 +190,7 @@ export function mountGrid(host, opts) {
     const real = changes.filter((x) => JSON.stringify(x.before ?? null) !== JSON.stringify(x.after ?? null));
     if (!real.length) return;
     for (const x of real) {
-      if (x.after == null || rawOf(x.after) === "" && !(typeof x.after === "object" && (x.after.f || x.after.s || x.after.b || x.after.i))) delete tab.cells[x.a];
+      if (x.after == null || rawOf(x.after) === "" && !hasFmt(x.after)) delete tab.cells[x.a];
       else tab.cells[x.a] = x.after;
       calc.changed(tab.id, x.a);
     }
@@ -221,20 +235,34 @@ export function mountGrid(host, opts) {
   function copyText(cut) {
     const { ca, cb, ra, rb } = rangeAddr();
     const lines = [];
-    for (let r = ra; r <= rb; r++) { const row = []; for (let c = ca; c <= cb; c++) { const cell = cellAt(addr(c, r)); row.push(cell && typeof cell === "object" && cell.s ? "" : String(rawOf(cell) ?? "")); } lines.push(row.join("\t")); }
+    const vals = [];
+    for (let r = ra; r <= rb; r++) {
+      const row = [], vrow = [];
+      for (let c = ca; c <= cb; c++) {
+        const a = addr(c, r), cell = cellAt(a), secret = cell && typeof cell === "object" && cell.s;
+        row.push(secret ? "" : String(rawOf(cell) ?? ""));
+        const v = secret || cell == null ? "" : calc.value(tab.id, a);
+        vrow.push(v == null || isErr(v) ? "" : String(v));
+      }
+      lines.push(row.join("\t")); vals.push(vrow);
+    }
     const text = lines.join("\n");
-    S.clip = { text, ca, ra, cut };
+    S.clip = { text, ca, ra, cut, vals };
     if (cut) setTimeout(clearRange, 0);
     return text;
   }
-  function paste(text) {
+  // mode: "values" pastes computed values (not formulas); "transpose" flips rows and columns (as values).
+  function paste(text, mode) {
     if (opts.readOnly) return;
-    const rows = text.replace(/\r/g, "").replace(/\n$/, "").split("\n").map((l) => l.split("\t"));
+    let rows = text.replace(/\r/g, "").replace(/\n$/, "").split("\n").map((l) => l.split("\t"));
     const own = S.clip && S.clip.text === text, ch = [];
+    const asValues = mode === "values" || mode === "transpose";
+    if (own && asValues) rows = S.clip.vals.map((r) => [...r]);
+    if (mode === "transpose") rows = transpose(rows);
     rows.forEach((row, i) => row.forEach((raw, j) => {
       const c = S.cur.c + j, r = S.cur.r + i; if (c > 200 || r > 100000) return;
       const a = addr(c, r), before = cellAt(a);
-      const v = own && !S.clip.cut ? shiftFormula(raw, r - (S.clip.ra + i), c - (S.clip.ca + j)) : raw;
+      const v = own && !S.clip.cut && !asValues ? shiftFormula(raw, r - (S.clip.ra + i), c - (S.clip.ca + j)) : raw;
       ch.push({ a, before, after: withRaw(before, v) });
     }));
     apply(ch);
@@ -301,6 +329,10 @@ export function mountGrid(host, opts) {
       if (k === "a") { e.preventDefault(); S.anchor = { c: 1, r: 1 }; S.cur = { c: S.cols, r: S.rows }; schedule(); notifySelect(); return; }
       if (k === "b") { e.preventDefault(); toggle("b"); return; }
       if (k === "i") { e.preventDefault(); toggle("i"); return; }
+      if (k === "u") { e.preventDefault(); toggle("u"); return; }
+      if (k === "5") { e.preventDefault(); toggle("x"); return; }
+      if (k === "d") { e.preventDefault(); fill("down"); return; }
+      if (k === "r") { e.preventDefault(); fill("right"); return; }
       if (k === "arrowdown" || k === "arrowup" || k === "arrowleft" || k === "arrowright") { e.preventDefault(); jump(k, e.shiftKey); return; }
       return; // let copy / cut / paste events fire
     }
@@ -344,17 +376,27 @@ export function mountGrid(host, opts) {
   edit.addEventListener("input", () => opts.onEditing && opts.onEditing(edit.value));
   edit.addEventListener("blur", () => { if (S.editing) commit(); });
 
-  function toggle(prop, value) { // bold, secret, number format on the selection
+  // Rewrite every cell in the selection: fn(cellObject, before) returns the new cell (object, value or undefined).
+  function mapCells(fn) {
+    if (opts.readOnly) return;
     const { ca, cb, ra, rb } = rangeAddr(), ch = [];
-    const first = cellAt(addr(ca, ra)), on = value !== undefined ? value : !(first && typeof first === "object" && first[prop]);
+    if ((cb - ca + 1) * (rb - ra + 1) > 200000) return;
     for (let r = ra; r <= rb; r++) for (let c = ca; c <= cb; c++) {
       const a = addr(c, r), before = cellAt(a);
       const base = before && typeof before === "object" ? { ...before } : { v: before ?? "" };
-      if (on === false || on === null || on === "") delete base[prop]; else base[prop] = on === true ? 1 : on;
-      const keep = base.f || base.s || base.b || base.i;
-      ch.push({ a, before, after: keep ? base : (base.v === "" ? undefined : base.v) });
+      ch.push({ a, before, after: fn(base, before) });
     }
     apply(ch);
+  }
+  function toggle(prop, value) { // bold, secret, number format, colours… on the selection
+    const { ca, ra } = rangeAddr();
+    const first = cellAt(addr(ca, ra)), on = value !== undefined ? value : !(first && typeof first === "object" && first[prop]);
+    mapCells((base) => { if (on === false || on === null || on === "") delete base[prop]; else base[prop] = on === true ? 1 : on; return tidy(base); });
+  }
+  function fill(dir) {
+    if (opts.readOnly) return 0;
+    const ch = fillChanges(tab.cells, rangeAddr(), dir);
+    apply(ch); return ch.length;
   }
 
   // Sort: a multi-row selection sorts just those rows; otherwise every used row below the header row.
@@ -394,7 +436,7 @@ export function mountGrid(host, opts) {
     setTab(t) { tab = t; S.filterDirty = true; S.undo = []; S.redo = []; S.cur = { c: 1, r: 1 }; S.anchor = { c: 1, r: 1 }; scroll.scrollTop = 0; scroll.scrollLeft = 0; measure(); schedule(); notifySelect(); },
     refresh() { measure(); schedule(); },
     focus() { keys.focus({ preventScroll: true }); },
-    select, setRaw, toggle, undo, startEdit, sort, setFreeze, freeze: fz, setFilter,
+    select, setRaw, toggle, mapCells, fill, undo, copyText, paste, startEdit, sort, setFreeze, freeze: fz, setFilter,
     filterValues: (c) => columnValues(c, S.maxR, shownText),
     filterOf: (c) => (tab.filter && tab.filter[c] ? tab.filter[c].hide : []),
     filteredCount: () => activeColumns(tab.filter).length,

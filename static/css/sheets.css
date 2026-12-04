@@ -81,6 +81,7 @@
 .rb-check { display: flex; align-items: center; gap: 6px; font-size: 12px; height: 24px; padding: 0 6px; white-space: nowrap; }
 .rb-pop { z-index: 60; }
 .rb-pop button[disabled] { opacity: .45; cursor: not-allowed; }
+.rb-sw { display: inline-block; width: 14px; height: 14px; border-radius: 4px; margin-right: 8px; vertical-align: -2px; border: 1px solid var(--sh-line); }
 .sh-fbar { display: flex; align-items: center; border: 1px solid var(--border); border-radius: 8px 8px 0 0; background: var(--surface); font-size: 14px; }
 .sh-name { min-width: 76px; padding: 7px 10px; border-right: 1px solid var(--border); font-weight: 700; color: var(--muted); font-variant-numeric: tabular-nums; }
 .sh-fx-label { padding: 0 8px; font-style: italic; color: var(--muted); }

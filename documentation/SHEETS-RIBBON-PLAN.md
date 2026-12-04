@@ -36,7 +36,7 @@ Last updated: 4 Dec 2026. Parent tracker: [SHEETS-V2-PAYMENTS.md](SHEETS-V2-PAYM
 |---|---|---|
 | P0 | Ribbon shell: tab strip, groups, config, icons, disabled states, collapse, mobile | 🧪 |
 | P1 | Move everything that exists today into Home / Data / View | 🧪 |
-| P2 | Home tab: font, alignment, number, cells, editing groups | ⬜ |
+| P2 | Home tab: font, alignment, number, cells, editing groups | 🟡 |
 | P3 | Data tab: filter/sort upgrades, duplicates, validation, text-to-columns, group | ⬜ |
 | P4 | View tab: show/hide, zoom, freeze, highlight row & column | ⬜ |
 | P5 | Home advanced: conditional formatting, cell styles, table styles, format painter | ⬜ |
@@ -90,6 +90,13 @@ After P1 enabled tabs = File, Home, Formulas, Data, View. Insert, Page Layout, R
 - Test: `ribbon:` test in `tests/sheets.test.mjs` (tab list, unique ids, icons exist). 100/100 pass, build OK.
 - **To check in a browser:** layout at 1440 and 390 widths, menus position, Ctrl+F1 not stolen by the browser, v2 colours.
 
+**Built 4 Dec (P2, first pass), not yet browser-checked:**
+- New `static/js/sheets/editing.js` (pure: fill, AutoSum, clear, tidy, transpose, decimal/size steps). `grid.js` gains `mapCells`, `fill`, `copyText`/`paste(text, mode)` and renders the new formats as inline styles (colours validated as hex).
+- Any cell property other than `v` now keeps a cell (`hasFmt`), so new formats need no further engine changes. All live in the encrypted tab record with the cells.
+- Tracking: `sheets:cut|copy|paste[:mode]|underline|strike|fontsize|clear|align|decimals|fill|autosum|fill-colour|font-colour` (existing `sheets:` admin card).
+- Tests: 3 `home editing:` tests. 103/103 pass, build OK.
+- Still ⬜ in P2: font family, borders, vertical align, justify, wrap, merge, format conversion, rows/columns insert-delete-hide, tab colour/hide, Find/Replace, Fill series, Paste formulas/formats only.
+
 ---
 
 ## P2 — Home tab (primary)
@@ -97,31 +104,31 @@ After P1 enabled tabs = File, Home, Formulas, Data, View. Insert, Page Layout, R
 ### Clipboard
 | Button | Status | Notes |
 |---|---|---|
-| Paste ▾ (Paste, Values only, Formulas only, Formats only, Transpose) | ⬜ | Ctrl+V paste exists; menu variants new. |
-| Cut | ⬜ | Ctrl+X exists; needs button. |
-| Copy | ⬜ | Ctrl+C exists; needs button. |
+| Paste ▾ (Paste, Values only, Formulas only, Formats only, Transpose) | 🟡 | Paste, Values only, Transpose 🧪 (async clipboard; falls back to a "press Ctrl+V" notice). Transpose pastes values. Formulas only / Formats only ⬜. |
+| Cut | 🧪 | Button uses the async clipboard. |
+| Copy | 🧪 | Secret cells copy as blank (as Ctrl+C). |
 | Format Painter | ⬜ | P5. |
 
 ### Font
 | Button | Status | Notes |
 |---|---|---|
 | Font family select | ⬜ | Small curated list (Nunito, Arial, Calibri-like, Mono). |
-| Font size select, A+ / A− | ⬜ | |
+| Font size select, A+ / A− | 🧪 | `cell.fs`, sizes 9–18 (11 = default, not stored). |
 | Bold | 🧪 | Exists. |
 | Italic | 🧪 | Exists (`cell.i`). |
-| Underline ▾ | ⬜ | `cell.u`, Ctrl+U. |
-| Strikethrough | ⬜ | `cell.s`, Ctrl+5. |
+| Underline ▾ | 🧪 | `cell.u`, Ctrl+U. Single underline only. |
+| Strikethrough | 🧪 | Stored as `cell.x` (`s` is secret). Ctrl+5. |
 | Borders ▾ (all, outside, bottom, top, none) | ⬜ | Draw on canvas. |
-| Fill colour ▾ | ⬜ | Palette of v2 pastels + "no fill". |
-| Font colour ▾ | ⬜ | |
-| Clear ▾ (all, formats, contents) | ⬜ | Delete key clears contents today. |
+| Fill colour ▾ | 🧪 | `cell.bg`, 6 pastels + No fill (`FILL_COLORS`). |
+| Font colour ▾ | 🧪 | `cell.fc`, 6 inks + Automatic (`FONT_COLORS`). |
+| Clear ▾ (all, formats, contents) | 🧪 | Clear formats keeps the secret flag. |
 
 ### Alignment
 | Button | Status | Notes |
 |---|---|---|
 | Top / Middle / Bottom align | ⬜ | |
-| Left / Centre / Right / Justify | ⬜ | Default stays numbers-right, text-left. |
-| Increase / Decrease indent | ⬜ | |
+| Left / Centre / Right / Justify | 🟡 | Left/Centre/Right 🧪 (`cell.al`, click again to reset). Justify ⬜. |
+| Increase / Decrease indent | 🧪 | `cell.ind` 0–8. |
 | Orientation ▾ | ⏸ | Rotated text is rare in finance sheets. |
 | Wrap Text | ⬜ | Auto row height. |
 | Merge ▾ (merge & centre, merge across, unmerge) | ⬜ | Needs merged-range model in grid + formula refs. |
@@ -131,7 +138,7 @@ After P1 enabled tabs = File, Home, Formulas, Data, View. Insert, Page Layout, R
 |---|---|---|
 | Format select (General, Number, Currency ₹/$, Accounting, Date, Time, Percent, Text) | ⬜ | Replaces ₹/$/Date/Plain buttons. |
 | Currency ▾, %, Thousands (1,000) | 🧪 | Exist as separate buttons. |
-| Increase / Decrease decimals | ⬜ | |
+| Increase / Decrease decimals | 🧪 | `cell.dp` 0–8, works with every number format. |
 | Format Conversion ▾ (text→number, number→text) | ⬜ | Useful after paste from bank statements. |
 
 ### Cells / Rows and Columns
@@ -173,8 +180,8 @@ Today: right-click or double-click a tab opens a small menu (`tabMenu()` in `ind
 ### Editing
 | Button | Status | Notes |
 |---|---|---|
-| Fill ▾ (down, right, series) + drag fill handle | ⬜ | Ctrl+D / Ctrl+R; series for dates and months is high-value. |
-| AutoSum ▾ (Sum, Average, Count, Max, Min) | ⬜ | Inserts `=SUM(...)` over the detected range. |
+| Fill ▾ (down, right, series) + drag fill handle | 🟡 | Down/Right + Ctrl+D / Ctrl+R 🧪 (formulas shift; formats and secret flag travel). Series and drag handle ⬜. |
+| AutoSum ▾ (Sum, Average, Count, Max, Min) | 🧪 | One cell: numbers above, else left. A range: totals under each column (or at the right of one row). |
 | Sort ▾ | 🟡 | A→Z / Z→A exist. Custom sort (multi-level) in P3. |
 | Filter ▾ | 🧪 | Exists. |
 | Freeze Panes ▾ | 🧪 | Exists. |
@@ -318,3 +325,4 @@ Charts, PivotTables, Consolidate, Split Window, Page Break Preview, Version hist
 |---|---|
 | 4 Dec 2026 | Plan created from Excel/WPS reference screenshots (Home, Data, View). |
 | 4 Dec 2026 | P0 and P1 built (🧪). |
+| 4 Dec 2026 | P2 first pass (🟡): clipboard buttons, underline/strike, size, colours, clear, align, indent, decimals, fill, AutoSum. |

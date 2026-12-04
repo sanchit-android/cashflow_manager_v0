@@ -160,3 +160,46 @@ test("ribbon: every Excel tab is listed, ids are unique, shared menus resolve", 
     if (typeof i.menu === "string") assert.ok(["sort", "freeze"].includes(i.menu));
   }
 });
+
+test("home editing: fill down/right shifts formulas and keeps formats and secrets", async () => {
+  const { fillChanges } = await import("../static/js/sheets/editing.js");
+  const cells = { A1: "=B1*2", B1: { v: "5", s: 1 }, C1: { v: "x", b: 1 } };
+  const down = fillChanges(cells, { ca: 1, cb: 3, ra: 1, rb: 3 }, "down");
+  const get = (a) => down.find((x) => x.a === a).after;
+  assert.equal(get("A3"), "=B3*2");
+  assert.deepEqual(get("B2"), { v: "5", s: 1 }); // a secret stays secret when filled
+  assert.deepEqual(get("C3"), { v: "x", b: 1 });
+  const one = fillChanges(cells, { ca: 1, cb: 1, ra: 2, rb: 2 }, "down"); // single cell copies the row above
+  assert.deepEqual(one.map((x) => [x.a, x.after]), [["A2", "=B2*2"]]);
+  assert.equal(fillChanges(cells, { ca: 1, cb: 1, ra: 1, rb: 1 }, "down").length, 0);
+  const right = fillChanges({ A1: "=A2" }, { ca: 1, cb: 3, ra: 1, rb: 1 }, "right");
+  assert.deepEqual(right.map((x) => x.after), ["=B2", "=C2"]);
+});
+
+test("home editing: AutoSum detects the run above, else left; range totals", async () => {
+  const { autoSumRange, autoSumCells } = await import("../static/js/sheets/editing.js");
+  const vals = { "1,1": "Amt", "1,2": 10, "1,3": 20, "1,4": 30, "2,5": 1, "3,5": 2 };
+  const v = (c, r) => vals[`${c},${r}`];
+  assert.equal(autoSumRange(v, 1, 5), "A2:A4");
+  assert.equal(autoSumRange(v, 4, 5), "B5:C5");
+  assert.equal(autoSumRange(v, 6, 9), null);
+  assert.deepEqual(autoSumCells({ ca: 1, cb: 2, ra: 2, rb: 4 }), [{ a: "A5", formula: "=SUM(A2:A4)" }, { a: "B5", formula: "=SUM(B2:B4)" }]);
+  assert.deepEqual(autoSumCells({ ca: 1, cb: 3, ra: 2, rb: 2 }, "MAX"), [{ a: "D2", formula: "=MAX(A2:C2)" }]);
+});
+
+test("home editing: clear, tidy, transpose, decimals, font sizes", async () => {
+  const { clearFormat, clearContent, tidy, transpose, stepDecimals, stepFontSize } = await import("../static/js/sheets/editing.js");
+  const { displayValue } = await import("../static/js/sheets/grid.js");
+  assert.equal(clearFormat({ v: "7", b: 1, bg: "#FFF4CC" }), "7");
+  assert.deepEqual(clearFormat({ v: "7", b: 1, s: 1 }), { v: "7", s: 1 }); // secret is not a format
+  assert.deepEqual(clearContent({ v: "7", b: 1 }), { v: "", b: 1 });
+  assert.equal(clearContent("7"), undefined);
+  assert.equal(tidy({ v: "", fs: undefined }), undefined);
+  assert.deepEqual(transpose([["a", "b"], ["c"]]), [["a", "c"], ["b", ""]]);
+  assert.equal(stepDecimals(null, 1), 3); assert.equal(stepDecimals(0, -1), 0);
+  assert.equal(stepFontSize(undefined, 1), 12); assert.equal(stepFontSize(11, -1), 10); assert.equal(stepFontSize(18, 1), 18); assert.equal(stepFontSize(13, -1), 12);
+  assert.equal(displayValue(1234.5, { v: "", f: "inr", dp: 0 }), "₹1,235");
+  assert.equal(displayValue(2.5, { v: "", dp: 3 }), "2.500");
+  assert.equal(displayValue(0.125, { v: "", f: "pct", dp: 1 }), "12.5%");
+  assert.equal(displayValue(5, { v: "", s: 1, dp: 2 }), "••••••");
+});

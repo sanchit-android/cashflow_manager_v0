@@ -137,6 +137,10 @@ const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "
 // ---------- the ribbon, as data ----------
 // Item: { id, label, icon, size: "lg" | "sm" (default sm), menu: [{id,label} | {note}], state: cell key for toggles,
 //         kind: "select" (with options) | "check" (with stateKey) }. Sizes "sm" stack 3 per column.
+// Fill and font colour palettes: calm v2 pastels for fills, readable inks for text.
+export const FILL_COLORS = [["", "No fill"], ["#FFF4CC", "Butter"], ["#E3F4E8", "Mint"], ["#E2EEFB", "Sky"], ["#F3E8FB", "Lilac"], ["#FDE6E3", "Blush"], ["#F1EFEA", "Stone"]];
+export const FONT_COLORS = [["", "Automatic"], ["#C0392B", "Red"], ["#1E7B4A", "Green"], ["#2463AE", "Blue"], ["#B26A00", "Amber"], ["#6B4FA0", "Purple"], ["#6B6B6B", "Grey"]];
+const swatches = (pre, list) => list.map(([v, l]) => ({ id: `${pre}.${v ? v.slice(1) : "none"}`, label: l, swatch: v || null }));
 const NUM_FORMATS = [["", "General"], ["num", "Number (1,000)"], ["inr", "Currency ₹"], ["usd", "Currency $"], ["pct", "Percent"], ["date", "Date"]];
 
 export const RIBBON = [
@@ -165,17 +169,17 @@ export const RIBBON = [
     ] },
     { label: "Font", items: [
       { id: "home.font", label: "Font", kind: "select", width: 120, options: [["", "Nunito"]] },
-      { id: "home.size", label: "Font size", kind: "select", width: 56, options: [["", "11"]] },
+      { id: "home.size", label: "Font size", kind: "select", width: 56, options: [["9", "9"], ["10", "10"], ["", "11"], ["12", "12"], ["14", "14"], ["16", "16"], ["18", "18"]], state: "fs" },
       { id: "home.grow", label: "Increase font size", icon: "grow", iconOnly: true },
       { id: "home.shrink", label: "Decrease font size", icon: "shrink", iconOnly: true },
       { br: true },
       { id: "home.bold", label: "Bold (Ctrl+B)", icon: "bold", iconOnly: true, state: "b" },
       { id: "home.italic", label: "Italic (Ctrl+I)", icon: "italic", iconOnly: true, state: "i" },
-      { id: "home.underline", label: "Underline (Ctrl+U)", icon: "underline", iconOnly: true },
-      { id: "home.strike", label: "Strikethrough", icon: "strike", iconOnly: true },
+      { id: "home.underline", label: "Underline (Ctrl+U)", icon: "underline", iconOnly: true, state: "u" },
+      { id: "home.strike", label: "Strikethrough (Ctrl+5)", icon: "strike", iconOnly: true, state: "x" },
       { id: "home.borders", label: "Borders", icon: "borders", iconOnly: true, menu: [{ id: "home.borders.all", label: "All borders" }, { id: "home.borders.none", label: "No border" }] },
-      { id: "home.fill", label: "Fill colour", icon: "fill", iconOnly: true, menu: [{ id: "home.fill.pick", label: "Choose colour" }] },
-      { id: "home.color", label: "Font colour", icon: "fontColor", iconOnly: true, menu: [{ id: "home.color.pick", label: "Choose colour" }] },
+      { id: "home.fill", label: "Fill colour", icon: "fill", iconOnly: true, menu: swatches("home.fill", FILL_COLORS) },
+      { id: "home.color", label: "Font colour", icon: "fontColor", iconOnly: true, menu: swatches("home.color", FONT_COLORS) },
       { id: "home.clear", label: "Clear", icon: "clear", iconOnly: true, menu: [{ id: "home.clear.all", label: "Clear all" }, { id: "home.clear.formats", label: "Clear formats" }, { id: "home.clear.contents", label: "Clear contents" }] },
     ] },
     { label: "Alignment", items: [
@@ -185,9 +189,9 @@ export const RIBBON = [
       { id: "home.indentOut", label: "Decrease indent", icon: "indentOut", iconOnly: true },
       { id: "home.indentIn", label: "Increase indent", icon: "indentIn", iconOnly: true },
       { br: true },
-      { id: "home.alLeft", label: "Align left", icon: "alLeft", iconOnly: true },
-      { id: "home.alCenter", label: "Centre", icon: "alCenter", iconOnly: true },
-      { id: "home.alRight", label: "Align right", icon: "alRight", iconOnly: true },
+      { id: "home.alLeft", label: "Align left", icon: "alLeft", iconOnly: true, state: "al", stateVal: "l" },
+      { id: "home.alCenter", label: "Centre", icon: "alCenter", iconOnly: true, state: "al", stateVal: "c" },
+      { id: "home.alRight", label: "Align right", icon: "alRight", iconOnly: true, state: "al", stateVal: "r" },
       { id: "home.alJustify", label: "Justify", icon: "alJustify", iconOnly: true },
       { id: "home.orientation", label: "Orientation", icon: "orientation", iconOnly: true },
       { col: true },
@@ -218,7 +222,7 @@ export const RIBBON = [
       { id: "home.cellStyle", label: "Cell Styles", icon: "cellStyle" },
     ] },
     { label: "Editing", items: [
-      { id: "home.fillDown", label: "Fill", icon: "fillDown", size: "lg", menu: [{ id: "home.fill.down", label: "Down" }, { id: "home.fill.right", label: "Right" }, { id: "home.fill.series", label: "Series…" }] },
+      { id: "home.fillDown", label: "Fill", icon: "fillDown", size: "lg", menu: [{ id: "home.fill.down", label: "Down (Ctrl+D)" }, { id: "home.fill.right", label: "Right (Ctrl+R)" }, { id: "home.fill.series", label: "Series…" }] },
       { id: "home.autosum", label: "AutoSum", icon: "sum", size: "lg", menu: [{ id: "home.autosum.sum", label: "Sum" }, { id: "home.autosum.avg", label: "Average" }, { id: "home.autosum.count", label: "Count" }, { id: "home.autosum.max", label: "Max" }, { id: "home.autosum.min", label: "Min" }] },
       { id: "home.sortMenu", label: "Sort", icon: "sort", size: "lg", menu: "sort" },
       { id: "home.filter", label: "Filter", icon: "filter", size: "lg" },
@@ -457,7 +461,7 @@ export function mountRibbon(host, { actions = {}, quick = "", onTab } = {}) {
     pop = document.createElement("div");
     pop.className = "sh-menu rb-pop"; pop.setAttribute("role", "menu"); pop.dataset.for = it.id;
     pop.innerHTML = menuOf(it).map((x) => x.note ? `<p class="sh-menu-note muted small">${esc(x.note)}</p>`
-      : `<button type="button" role="menuitem" data-mid="${x.id}"${on(x.id) ? "" : ` disabled aria-disabled="true" title="${esc(soon(x.label))}"`}>${esc(x.label)}</button>`).join("");
+      : `<button type="button" role="menuitem" data-mid="${x.id}"${on(x.id) ? "" : ` disabled aria-disabled="true" title="${esc(soon(x.label))}"`}>${"swatch" in x ? `<span class="rb-sw" style="background:${x.swatch || "transparent"}"></span>` : ""}${esc(x.label)}</button>`).join("");
     document.body.appendChild(pop);
     const r = btn.getBoundingClientRect(), w = pop.offsetWidth;
     Object.assign(pop.style, { position: "fixed", top: r.bottom + 4 + "px", left: Math.max(8, Math.min(r.left, innerWidth - w - 8)) + "px", right: "auto" });
@@ -476,13 +480,13 @@ export function mountRibbon(host, { actions = {}, quick = "", onTab } = {}) {
   show(active, false); setMin(minimized);
 
   return {
-    /** Light up toggles and selects for the active cell: { b, i, s, f }. */
+    /** Light up toggles and selects for the active cell: { b, i, u, x, s, f, fs, al }. */
     setState(st = {}) {
       items.forEach((it) => {
         if (!it.state) return;
         host.querySelectorAll(`[data-id="${it.id}"]`).forEach((el) => {
           if (el.tagName === "SELECT") el.value = st[it.state] || "";
-          else { const v = !!st[it.state]; el.classList.toggle("on", v); el.setAttribute("aria-pressed", v); }
+          else { const v = it.stateVal ? st[it.state] === it.stateVal : !!st[it.state]; el.classList.toggle("on", v); el.setAttribute("aria-pressed", v); }
         });
       });
     },

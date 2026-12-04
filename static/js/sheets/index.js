@@ -8,7 +8,8 @@ import { Calc, FUNCTION_NAMES, addr, parseAddr, isErr, literal } from "./formula
 import { mountGrid, displayValue } from "./grid.js";
 import { toXlsx, toCsv, download } from "./export.js";
 import { TEMPLATES } from "./templates.js";
-import { mountRibbon, ICONS } from "./ribbon.js";
+import { mountRibbon, ICONS, FILL_COLORS, FONT_COLORS } from "./ribbon.js";
+import { tidy, clearFormat, clearContent, autoSumRange, autoSumCells, stepDecimals, stepFontSize } from "./editing.js";
 
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const rawOf = (cell) => (cell && typeof cell === "object" ? cell.v : cell);
@@ -267,7 +268,7 @@ function filterLabel() {
   });
 }
 
-const cellState = (cell) => (cell && typeof cell === "object" ? { b: cell.b, i: cell.i, s: cell.s, f: cell.f } : {});
+const cellState = (cell) => (cell && typeof cell === "object" ? { b: cell.b, i: cell.i, u: cell.u, x: cell.x, s: cell.s, f: cell.f, al: cell.al, fs: cell.fs ? String(cell.fs) : "" } : {});
 
 function exportAs(kind, getTab) {
   const bk = bookRec(view.book), list = tabsOf(view.book).map((x) => getTab(x.id)), v = (tid, a) => calc.value(tid, a);
@@ -288,6 +289,30 @@ function mountEditorRibbon(getTab) {
     if (!n) notice("Nothing to sort yet: add a few rows under the header first."); else track("sort");
   });
   const freeze = (r, c) => act(() => { if (r == null) grid.setFreeze(); else grid.setFreeze(r, c); track("freeze"); });
+  const align = (v) => act(() => { const c = tabRec(view.tab).data.cells[grid.current()]; grid.toggle("al", c && c.al === v ? null : v); track("align"); });
+  const fillCmd = (dir) => act(() => { if (!grid.fill(dir)) notice(dir === "down" ? "Select cells under the one to copy, or a cell under a filled one." : "Select cells right of the one to copy, or a cell right of a filled one."); else track("fill"); });
+  const autosum = (fn) => act(() => {
+    const rg = grid.range(), one = rg.ca === rg.cb && rg.ra === rg.rb;
+    if (one) {
+      const src = autoSumRange((c, r) => calc.value(view.tab, addr(c, r)), rg.ca, rg.ra);
+      grid.setRaw(addr(rg.ca, rg.ra), `=${fn}(${src || ""})`);
+      if (!src) notice("No numbers right above or left of this cell: type the range inside the brackets.");
+    } else {
+      for (const x of autoSumCells(rg, fn)) grid.setRaw(x.a, x.formula);
+    }
+    track("autosum");
+  });
+  const clip = async (cut) => {
+    const text = grid.copyText(cut);
+    try { await navigator.clipboard.writeText(text); } catch { notice(`Use ${cut ? "Ctrl+X" : "Ctrl+C"} here: the browser blocked the clipboard.`); }
+    track(cut ? "cut" : "copy"); grid.focus();
+  };
+  const pasteFrom = async (mode) => {
+    let text = null;
+    try { text = await navigator.clipboard.readText(); } catch { /* blocked: fall through */ }
+    if (text == null) { notice("The browser blocked reading the clipboard: press Ctrl+V instead."); return; }
+    grid.paste(text, mode); refresh(); grid.focus(); track("paste" + (mode ? ":" + mode : ""));
+  };
   const actions = {
     "file.open": () => { flushAll(); home(); },
     "file.rename": () => root.querySelector("#sh-title").click(),
@@ -303,8 +328,29 @@ function mountEditorRibbon(getTab) {
     "sort.asc": sort("asc"), "sort.desc": sort("desc"),
     "freeze.1,0": freeze(1, 0), "freeze.2,0": freeze(2, 0), "freeze.0,1": freeze(0, 1), "freeze.0,0": freeze(0, 0), "freeze.cur": freeze(),
     "fx.insert": fxList,
+    // P2 — Home tab
+    "home.cut": () => clip(true), "home.copy": () => clip(false),
+    "home.paste.all": () => pasteFrom(), "home.paste.values": () => pasteFrom("values"), "home.paste.transpose": () => pasteFrom("transpose"),
+    "home.underline": act(() => { grid.toggle("u"); track("underline"); }),
+    "home.strike": act(() => { grid.toggle("x"); track("strike"); }),
+    "home.size": (v) => act(() => { grid.toggle("fs", v ? +v : null); track("fontsize"); })(),
+    "home.grow": act(() => grid.mapCells((b) => tidy({ ...b, fs: stepFontSize(b.fs, 1) === 11 ? undefined : stepFontSize(b.fs, 1) }))),
+    "home.shrink": act(() => grid.mapCells((b) => tidy({ ...b, fs: stepFontSize(b.fs, -1) === 11 ? undefined : stepFontSize(b.fs, -1) }))),
+    "home.clear.all": act(() => { grid.mapCells(() => undefined); track("clear"); }),
+    "home.clear.formats": act(() => { grid.mapCells((b, before) => clearFormat(before)); track("clear"); }),
+    "home.clear.contents": act(() => { grid.mapCells((b, before) => clearContent(before)); track("clear"); }),
+    "home.alLeft": align("l"), "home.alCenter": align("c"), "home.alRight": align("r"),
+    "home.indentIn": act(() => grid.mapCells((b) => tidy({ ...b, ind: Math.min(8, (b.ind || 0) + 1) }))),
+    "home.indentOut": act(() => grid.mapCells((b) => tidy({ ...b, ind: Math.max(0, (b.ind || 0) - 1) || undefined }))),
+    "home.decUp": act(() => { grid.mapCells((b) => tidy({ ...b, dp: stepDecimals(b.dp, 1) })); track("decimals"); }),
+    "home.decDown": act(() => { grid.mapCells((b) => tidy({ ...b, dp: stepDecimals(b.dp, -1) })); track("decimals"); }),
+    "home.fill.down": fillCmd("down"), "home.fill.right": fillCmd("right"),
+    "home.autosum.sum": autosum("SUM"), "home.autosum.avg": autosum("AVERAGE"), "home.autosum.count": autosum("COUNT"),
+    "home.autosum.max": autosum("MAX"), "home.autosum.min": autosum("MIN"),
     "view.normal": () => grid.focus(),
   };
+  for (const [v] of FILL_COLORS) actions[`home.fill.${v ? v.slice(1) : "none"}`] = act(() => { grid.toggle("bg", v || null); track("fill-colour"); });
+  for (const [v] of FONT_COLORS) actions[`home.color.${v ? v.slice(1) : "none"}`] = act(() => { grid.toggle("fc", v || null); track("font-colour"); });
   const quick = `<button type="button" class="rb-q" data-q="undo" title="Undo (Ctrl+Z)" aria-label="Undo">${ICONS.undo}</button>
     <button type="button" class="rb-q" data-q="redo" title="Redo (Ctrl+Y)" aria-label="Redo">${ICONS.redo}</button>
     <button type="button" class="rb-q" title="Print — coming soon" aria-label="Print" aria-disabled="true" disabled>${ICONS.print}</button>`;
