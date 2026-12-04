@@ -33,7 +33,7 @@ export function unmountSheets() { flushAll(); dropRibbon(); if (grid) { grid.des
 function fitEditor() {
   const ed = root && root.querySelector(".sh-ed"); if (!ed) return;
   const top = ed.getBoundingClientRect().top + window.scrollY;
-  ed.style.height = Math.max(420, window.innerHeight - top - 8) + "px";
+  ed.style.height = Math.max(260, window.innerHeight - top - 8) + "px"; // resize also fires on browser zoom / resolution change
 }
 let fitBound = false;
 function dropRibbon() { if (ribbon) { ribbon.destroy(); ribbon = null; } }

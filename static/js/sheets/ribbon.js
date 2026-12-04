@@ -435,10 +435,24 @@ export function mountRibbon(host, { actions = {}, quick = "", onTab } = {}) {
     host.querySelectorAll(".rb-tab").forEach((b) => { const s = b.dataset.tab === id; b.classList.toggle("on", s); b.setAttribute("aria-selected", s); });
     host.querySelectorAll(".rb-panel").forEach((p) => (p.hidden = p.dataset.panel !== id));
     if (track && onTab) onTab(id);
+    fit();
   };
+  // Like Excel, shrink the ribbon step by step until the active tab fits the width (no sideways scrolling):
+  // c1 tighter spacing · c2 big buttons lose their labels · c3 small buttons lose their labels · c4 smaller icons.
+  // Labels stay as tooltips and aria-labels.
+  const FIT = ["c1", "c2", "c3", "c4"];
+  function fit() {
+    const body = host.querySelector(".rb-body"), panel = host.querySelector(`.rb-panel[data-panel="${active}"]`);
+    if (!body || !panel || minimized || !body.clientWidth) return;
+    host.classList.remove(...FIT);
+    for (const c of FIT) { if (panel.scrollWidth <= body.clientWidth) break; host.classList.add(c); }
+  }
+  const ro = typeof ResizeObserver !== "undefined" ? new ResizeObserver(() => fit()) : null;
+  ro && ro.observe(host);
   const setMin = (v) => {
     minimized = v; lsSet(LS_MIN, v ? "1" : "0");
     host.classList.toggle("min", v);
+    if (!v) requestAnimationFrame(fit);
     const b = host.querySelector(".rb-min"); b.textContent = v ? "⌄" : "⌃";
     b.title = v ? "Expand the ribbon (Ctrl+F1)" : "Collapse the ribbon (Ctrl+F1)";
   };
@@ -491,6 +505,7 @@ export function mountRibbon(host, { actions = {}, quick = "", onTab } = {}) {
       });
     },
     setCheck(id, v) { host.querySelectorAll(`input[data-id="${id}"]`).forEach((c) => (c.checked = !!v)); },
-    destroy() { closePop(); document.removeEventListener("keydown", onKey); document.removeEventListener("pointerdown", outside); },
+    fit,
+    destroy() { ro && ro.disconnect(); closePop(); document.removeEventListener("keydown", onKey); document.removeEventListener("pointerdown", outside); },
   };
 }
