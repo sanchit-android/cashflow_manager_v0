@@ -75,3 +75,23 @@ export function hintParts(name, arg) {
   }
   return parts.map((t, k) => ({ t, on: k === on }));
 }
+
+export const FN_NAMES = Object.keys(SIG).sort();
+/** "SUM(number1, [number2], …)" */
+export const signature = (name) => (SIG[name] == null ? "" : `${name}(${SIG[name]})`);
+
+/** The function name being typed at the caret, for autocomplete: { start, prefix, names } or null.
+ *  Only where a function may start (after "=", "(", ",", an operator…), never inside a string or a cell ref like "A1". */
+export function nameAt(src, caret) {
+  if (!src || src[0] !== "=") return null;
+  const s = src.slice(0, caret);
+  if (((s.match(/"/g) || []).length % 2) === 1) return null;
+  const m = /([A-Za-z_][\w.]*)$/.exec(s); if (!m) return null;
+  const start = caret - m[1].length, before = s.slice(0, start).replace(/\s+$/, "").slice(-1);
+  if (!"=(,;+-*/^&<>:".includes(before) || before === "") return null;
+  if (/[\w(]/.test(src[caret] || "")) return null; // caret in the middle of a word
+  const prefix = m[1].toUpperCase();
+  const names = FN_NAMES.filter((n) => n.startsWith(prefix));
+  if (!names.length) return null;
+  return { start, prefix, names };
+}

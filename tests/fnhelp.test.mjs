@@ -25,3 +25,16 @@ test("hintParts bolds the right argument, wrapping repeating groups", () => {
   assert.equal(on("SUMIFS", 5), "[criteria_range2");
   assert.equal(on("ROUND", 7), undefined);
 });
+
+import { nameAt } from "../static/js/sheets/fnhelp.js";
+test("nameAt suggests functions only where one may start", () => {
+  assert.deepEqual(nameAt("=su", 3).names.slice(0, 2), ["SUBSTITUTE", "SUM"]);
+  assert.equal(nameAt("=su", 3).start, 1);
+  assert.equal(nameAt("=ROUND(vl", 9).names[0], "VLOOKUP");
+  assert.equal(nameAt("=A1+co", 6).prefix, "CO");
+  assert.equal(nameAt("su", 2), null);           // not a formula
+  assert.equal(nameAt('="su', 4), null);         // inside a string
+  assert.equal(nameAt("=A1su", 5), null);        // glued to a ref
+  assert.equal(nameAt("=zz", 3), null);          // no match
+  assert.equal(nameAt("=LOG10", 6).names[0], "LOG10");
+});

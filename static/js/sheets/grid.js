@@ -11,7 +11,7 @@
 import { addr, parseAddr, numToCol, isErr, shiftFormula, fromSerial } from "./formula.js";
 import { sortChanges, usedSize } from "./sort.js";
 import { hiddenRows, columnValues, activeColumns, rowIndex, rowAt } from "./filter.js";
-import { callAt, hintParts } from "./fnhelp.js";
+import { callAt, hintParts, nameAt, signature } from "./fnhelp.js";
 import { hasFmt, tidy, fillChanges, transpose, shiftCells, shiftKeys } from "./editing.js";
 
 const ROW_H = 28, HEAD_H = 26, ROWHEAD_W = 46, DEF_W = 104, OVERSCAN = 4;
@@ -49,14 +49,14 @@ export function mountGrid(host, opts) {
       <div class="sg-colhead"></div><div class="sg-rowhead"></div><div class="sg-fhead"></div><div class="sg-corner"></div>
       <input class="sg-edit" hidden spellcheck="false" autocomplete="off" aria-label="Edit cell">
     </div></div>
-    <div class="sg-tip" role="tooltip" hidden></div>
+    <div class="sg-tip" role="tooltip" hidden></div><div class="sg-ac" role="listbox" aria-label="Functions" hidden></div>
     <textarea class="sg-keys" aria-label="Spreadsheet: use arrow keys to move, type to edit" autocomplete="off" spellcheck="false"></textarea>
   </div>`;
   const root = host.querySelector(".sg"), scroll = root.querySelector(".sg-scroll"), inner = root.querySelector(".sg-inner");
   const body = root.querySelector(".sg-body"), colhead = root.querySelector(".sg-colhead"), rowhead = root.querySelector(".sg-rowhead"), corner = root.querySelector(".sg-corner");
   const frow = root.querySelector(".sg-frow"), fcol = root.querySelector(".sg-fcol"), fboth = root.querySelector(".sg-fboth"), fhead = root.querySelector(".sg-fhead");
   const selEl = root.querySelector(".sg-sel"), curEl = root.querySelector(".sg-cur"), edit = root.querySelector(".sg-edit"), keys = root.querySelector(".sg-keys");
-  const refsEl = root.querySelector(".sg-refs"), tipEl = root.querySelector(".sg-tip");
+  const refsEl = root.querySelector(".sg-refs"), tipEl = root.querySelector(".sg-tip"), acEl = root.querySelector(".sg-ac");
 
   const S = { cur: { c: 1, r: 1 }, anchor: { c: 1, r: 1 }, editing: false, enterMode: false, pt: null, ptDrag: false, bar: null, rows: 200, cols: 26, colX: [0], raf: 0, undo: [], redo: [], revealed: new Map(), clip: null, hidden: [], hiddenSet: new Set(), maxR: 0, filterDirty: true };
 
@@ -486,6 +486,8 @@ export function mountGrid(host, opts) {
   }
   // Argument hint ("SUM(number1, [number2], …)") under the cell editor, or under the formula bar when typing there.
   function drawTip(el) {
+    drawAc(el);
+    if (ac) { tipEl.hidden = true; return; } // the suggestion list takes the hint's place
     const call = el && el.value[0] === "=" ? callAt(el.value, el.selectionStart) : null;
     const parts = call && hintParts(call.name, call.arg);
     if (!parts) { tipEl.hidden = true; return; }
@@ -496,12 +498,49 @@ export function mountGrid(host, opts) {
     tipEl.style.left = Math.max(4, Math.min(r.left - box.left, box.width - tipEl.offsetWidth - 4)) + "px";
     tipEl.style.top = Math.max(0, r.bottom - box.top + 3) + "px";
   }
+  // Function-name autocomplete: typing "=su" lists SUBSTITUTE, SUM, SUMIF…; ↑/↓ choose, Tab or Enter inserts "SUM(", Esc closes.
+  let ac = null; // { el, start, names, i }
+  let acOff = ""; // the text Esc dismissed the list for, so it stays closed until you type again
+  function drawAc(el) {
+    const hit = el && el.selectionStart === el.selectionEnd ? nameAt(el.value, el.selectionStart) : null;
+    if (!hit || acOff === el.value) { ac = null; acEl.hidden = true; return; }
+    const keep = ac && ac.el === el && ac.start === hit.start ? hit.names.indexOf(ac.names[ac.i]) : -1;
+    ac = { el, start: hit.start, names: hit.names.slice(0, 12), i: Math.max(0, keep) };
+    if (ac.i >= ac.names.length) ac.i = 0;
+    acEl.innerHTML = ac.names.map((n, k) => `<div class="sg-ac-i${k === ac.i ? " on" : ""}" role="option" aria-selected="${k === ac.i}" data-n="${n}">${n}</div>`).join("")
+      + `<div class="sg-ac-sig">${esc(signature(ac.names[ac.i]))}</div>`;
+    acEl.hidden = false;
+    const box = root.getBoundingClientRect(), r = el.getBoundingClientRect();
+    acEl.style.left = Math.max(4, Math.min(r.left - box.left, box.width - acEl.offsetWidth - 4)) + "px";
+    acEl.style.top = Math.max(0, r.bottom - box.top + 3) + "px";
+  }
+  function acPick(name) {
+    const el = ac.el, caret = el.selectionStart;
+    el.setRangeText(name + "(", ac.start, caret, "end");
+    ac = null; el.focus();
+    if (el === edit) { sizeEdit(); opts.onEditing && opts.onEditing(edit.value); }
+    S.pt = null; drawRefs();
+  }
+  // Runs before the editor's own keys (capture), so ↑/↓/Tab/Enter go to the list while it is open.
+  function acKey(e) {
+    if (!ac || e.target !== ac.el || acEl.hidden) return false;
+    const k = e.key;
+    if (k === "ArrowDown" || k === "ArrowUp") { ac.i = (ac.i + (k === "ArrowDown" ? 1 : -1) + ac.names.length) % ac.names.length; drawAc(ac.el); }
+    else if (k === "Tab" || k === "Enter") acPick(ac.names[ac.i]);
+    else if (k === "Escape") { acOff = ac.el.value; ac = null; acEl.hidden = true; drawTip(e.target); }
+    else return false;
+    e.preventDefault(); e.stopImmediatePropagation(); return true;
+  }
+  root.addEventListener("keydown", acKey, true);
+  acEl.addEventListener("pointerdown", (e) => { const i = e.target.closest("[data-n]"); e.preventDefault(); if (i && ac) acPick(i.dataset.n); });
+  acEl.addEventListener("mousedown", (e) => e.preventDefault());
   const tipCaret = (e) => { if (e.target === ed()) drawTip(e.target); }; // caret moved without typing
   for (const t of ["keyup", "click", "select"]) document.addEventListener(t, tipCaret, true);
   scroll.addEventListener("scroll", () => { if (!tipEl.hidden) drawTip(ed()); }, { passive: true });
 
   // The formula bar points too: attach it once, and while it holds a formula clicks on the grid go into it.
   function attachBar(input) {
+    input.addEventListener("keydown", acKey, true);
     input.addEventListener("focus", () => { if (!S.editing) { S.bar = input; S.pt = null; drawRefs(); } });
     input.addEventListener("input", () => { S.pt = null; drawRefs(); });
     input.addEventListener("blur", () => { if (S.bar === input) { S.bar = null; S.pt = null; drawRefs(); } });
