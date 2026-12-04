@@ -11,7 +11,7 @@
 import { addr, parseAddr, numToCol, isErr, shiftFormula, fromSerial } from "./formula.js";
 import { sortChanges, usedSize } from "./sort.js";
 import { hiddenRows, columnValues, activeColumns, rowIndex, rowAt } from "./filter.js";
-import { hasFmt, tidy, fillChanges, transpose } from "./editing.js";
+import { hasFmt, tidy, fillChanges, transpose, shiftCells, shiftKeys } from "./editing.js";
 
 const ROW_H = 28, HEAD_H = 26, ROWHEAD_W = 46, DEF_W = 104, OVERSCAN = 4;
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
@@ -332,6 +332,7 @@ export function mountGrid(host, opts) {
       if (k === "u") { e.preventDefault(); toggle("u"); return; }
       if (k === "5") { e.preventDefault(); toggle("x"); return; }
       if (k === "d") { e.preventDefault(); fill("down"); return; }
+      if (k === "f" || k === "h" || k === "g") { e.preventDefault(); opts.onFind && opts.onFind({ f: "find", h: "replace", g: "goto" }[k]); return; }
       if (k === "r") { e.preventDefault(); fill("right"); return; }
       if (k === "arrowdown" || k === "arrowup" || k === "arrowleft" || k === "arrowright") { e.preventDefault(); jump(k, e.shiftKey); return; }
       return; // let copy / cut / paste events fire
@@ -393,6 +394,28 @@ export function mountGrid(host, opts) {
     const first = cellAt(addr(ca, ra)), on = value !== undefined ? value : !(first && typeof first === "object" && first[prop]);
     mapCells((base) => { if (on === false || on === null || on === "") delete base[prop]; else base[prop] = on === true ? 1 : on; return tidy(base); });
   }
+  // Insert or delete whole rows (axis "r") / columns ("c") at the selection, as many as are selected.
+  // rewrite(raw, op) fixes formulas in this tab; formulas in other tabs are the caller's job.
+  // Returns the op, or null when there was nothing to do.
+  function insertDelete(axis, del, rewrite) {
+    if (opts.readOnly) return null;
+    const sel = rangeAddr(), { maxR, maxC } = usedSize(tab.cells);
+    const at = axis === "r" ? sel.ra : sel.ca;
+    let n = (axis === "r" ? sel.rb - sel.ra : sel.cb - sel.ca) + 1;
+    const used = axis === "r" ? maxR : maxC;
+    if (n > 50) n = Math.max(1, Math.min(n, used - at + 1, del ? 100000 : 500)); // whole-row/column clicks run far past the data
+    if (!del && (axis === "r" ? used + n > 100000 : used + n > 200)) return null;
+    const op = { axis, at, n, del };
+    const next = shiftCells(tab.cells, op, (raw) => rewrite(raw, op)), ch = [];
+    for (const a of new Set([...Object.keys(tab.cells), ...Object.keys(next)])) ch.push({ a, before: tab.cells[a], after: next[a] });
+    if (axis === "c") {
+      const w = shiftKeys(tab.widths, op); tab.widths = w;
+      const f = shiftKeys(tab.filter, op); if (JSON.stringify(f) !== JSON.stringify(tab.filter)) { tab.filter = f; S.filterDirty = true; opts.onLayout && opts.onLayout(); }
+      opts.onWidth && opts.onWidth();
+    } else S.filterDirty = true;
+    apply(ch);
+    return op;
+  }
   function fill(dir) {
     if (opts.readOnly) return 0;
     const ch = fillChanges(tab.cells, rangeAddr(), dir);
@@ -436,7 +459,10 @@ export function mountGrid(host, opts) {
     setTab(t) { tab = t; S.filterDirty = true; S.undo = []; S.redo = []; S.cur = { c: 1, r: 1 }; S.anchor = { c: 1, r: 1 }; scroll.scrollTop = 0; scroll.scrollLeft = 0; measure(); schedule(); notifySelect(); },
     refresh() { measure(); schedule(); },
     focus() { keys.focus({ preventScroll: true }); },
-    select, setRaw, toggle, mapCells, fill, undo, copyText, paste, startEdit, sort, setFreeze, freeze: fz, setFilter,
+    // Set many raw values as one undo step: [{ a, raw }].
+    setMany(list) { if (opts.readOnly) return; apply(list.map(({ a, raw }) => { const before = cellAt(a); return { a, before, after: withRaw(before, raw) }; })); },
+    select, setRaw, toggle, mapCells, fill, insertDelete, undo,
+    clearUndo() { S.undo = []; S.redo = []; }, copyText, paste, startEdit, sort, setFreeze, freeze: fz, setFilter,
     filterValues: (c) => columnValues(c, S.maxR, shownText),
     filterOf: (c) => (tab.filter && tab.filter[c] ? tab.filter[c].hide : []),
     filteredCount: () => activeColumns(tab.filter).length,

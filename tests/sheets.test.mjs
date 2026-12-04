@@ -203,3 +203,37 @@ test("home editing: clear, tidy, transpose, decimals, font sizes", async () => {
   assert.equal(displayValue(0.125, { v: "", f: "pct", dp: 1 }), "12.5%");
   assert.equal(displayValue(5, { v: "", s: 1, dp: 2 }), "••••••");
 });
+
+test("rows/columns: references follow inserts and deletes, here and from other tabs", async () => {
+  const { adjustRefs, shiftCells, shiftKeys } = await import("../static/js/sheets/editing.js");
+  const here = (sh) => sh == null || sh === "Data";
+  const ins = { axis: "r", at: 3, n: 2, del: false, hits: here };
+  assert.equal(adjustRefs('=SUM(A1:A5)+B3*$C$4+Other!A9+"A3"', ins), '=SUM(A1:A7)+B5*$C$6+Other!A9+"A3"');
+  assert.equal(adjustRefs("=A2+A3", ins), "=A2+A5");
+  const del = { axis: "r", at: 3, n: 1, del: true, hits: here };
+  assert.equal(adjustRefs("=SUM(A2:A5)+A3+A4+SUM(B:D)", del), "=SUM(A2:A4)+#REF!+A3+SUM(B:D)");
+  assert.equal(adjustRefs("=SUM(A3:B3)", del), "=SUM(#REF!)");
+  const delC = { axis: "c", at: 3, n: 1, del: true, hits: here };
+  assert.equal(adjustRefs("=SUM(B:D)+C1+D1+LOG10(4)", delC), "=SUM(B:C)+#REF!+C1+LOG10(4)");
+  // from another tab only the prefixed refs move
+  const other = { ...ins, hits: (sh) => sh === "Data" };
+  assert.equal(adjustRefs("=A5+Data!A5+'Data'!B9", other), "=A5+Data!A7+'Data'!B11");
+  const cells = { A1: "H", A3: { v: "=A4", b: 1 }, A4: "9", C2: "x" };
+  assert.deepEqual(shiftCells(cells, del, (r) => adjustRefs(r, del)), { A1: "H", A3: "9", C2: "x" });
+  assert.deepEqual(shiftCells(cells, ins, (r) => adjustRefs(r, ins)), { A1: "H", A5: { v: "=A6", b: 1 }, A6: "9", C2: "x" });
+  assert.deepEqual(shiftKeys({ 1: 80, 3: 200, 4: 50 }, delC), { 1: 80, 3: 50 });
+  assert.equal(shiftKeys({ 3: 1 }, delC), undefined);
+});
+
+test("find/replace: reading order, options, secrets skipped", async () => {
+  const { findMatches, replaceText } = await import("../static/js/sheets/editing.js");
+  const cells = { B2: "Rent", A3: "rent due", A1: "Total", C1: { v: "rent", s: 1 }, D4: "=SUM(A1)" };
+  const text = (a, cell) => String(cell && typeof cell === "object" ? cell.v : cell);
+  assert.deepEqual(findMatches(cells, "rent", {}, text), ["B2", "A3"]); // the secret C1 is never searched
+  assert.deepEqual(findMatches(cells, "rent", { matchCase: true }, text), ["A3"]);
+  assert.deepEqual(findMatches(cells, "rent", { whole: true }, text), ["B2"]);
+  assert.deepEqual(findMatches(cells, "a1", {}, text), ["D4"]);
+  assert.deepEqual(findMatches(cells, "", {}, text), []);
+  assert.equal(replaceText("Rent rent", "rent", "EMI", {}), "EMI EMI");
+  assert.equal(replaceText("a.b", ".", "$&", {}), "a$&b"); // replacement is literal
+});

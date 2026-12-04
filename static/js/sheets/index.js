@@ -9,7 +9,7 @@ import { mountGrid, displayValue } from "./grid.js";
 import { toXlsx, toCsv, download } from "./export.js";
 import { TEMPLATES } from "./templates.js";
 import { mountRibbon, ICONS, FILL_COLORS, FONT_COLORS } from "./ribbon.js";
-import { tidy, clearFormat, clearContent, autoSumRange, autoSumCells, stepDecimals, stepFontSize } from "./editing.js";
+import { tidy, clearFormat, clearContent, autoSumRange, autoSumCells, stepDecimals, stepFontSize, adjustRefs, findMatches, replaceText } from "./editing.js";
 
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const rawOf = (cell) => (cell && typeof cell === "object" ? cell.v : cell);
@@ -227,6 +227,7 @@ function openBook(bookId, tabId) {
       for (const k of ["freeze", "filter"]) { if (live[k]) rec.data[k] = live[k]; else delete rec.data[k]; }
       queueSave(view.tab); filterLabel();
     },
+    onFind: (mode) => (mode === "goto" ? gotoDialog() : findDialog(mode)),
     onSelect: (a, raw, cell, range) => {
       nameBox.textContent = range.label;
       if (document.activeElement !== formula) formula.value = cell && typeof cell === "object" && cell.s ? "" : raw;
@@ -302,6 +303,26 @@ function mountEditorRibbon(getTab) {
     }
     track("autosum");
   });
+  // Insert/delete rows or columns at the selection; formulas here and in other tabs that point at this tab follow.
+  const rowsCols = (axis, del) => act(() => {
+    const name = tabRec(view.tab).data.name.toLowerCase();
+    const op = grid.insertDelete(axis, del, (raw, o) => adjustRefs(raw, { ...o, hits: (sh) => sh == null || sh.toLowerCase() === name }));
+    if (!op) { notice(axis === "r" ? "The sheet is full: no room for more rows." : "The sheet is full: no room for more columns."); return; }
+    let others = 0;
+    for (const t of tabsOf(view.book)) {
+      if (t.id === view.tab || !t.data.cells) continue;
+      let changed = false;
+      for (const [a, cell] of Object.entries(t.data.cells)) {
+        const raw = rawOf(cell); if (typeof raw !== "string" || raw[0] !== "=") continue;
+        const nr = adjustRefs(raw, { ...op, hits: (sh) => sh != null && sh.toLowerCase() === name });
+        if (nr !== raw) { t.data.cells[a] = cell && typeof cell === "object" ? { ...cell, v: nr } : nr; changed = true; }
+      }
+      if (changed) { others++; queueSave(t.id); }
+    }
+    calc.reset(); grid.refresh();
+    if (others) { grid.clearUndo(); notice(`Formulas in ${others} other tab${others === 1 ? "" : "s"} were updated too, so this can't be undone.`); }
+    track(`${axis === "r" ? "rows" : "cols"}:${del ? "delete" : "insert"}`);
+  });
   const clip = async (cut) => {
     const text = grid.copyText(cut);
     try { await navigator.clipboard.writeText(text); } catch { notice(`Use ${cut ? "Ctrl+X" : "Ctrl+C"} here: the browser blocked the clipboard.`); }
@@ -344,6 +365,10 @@ function mountEditorRibbon(getTab) {
     "home.indentOut": act(() => grid.mapCells((b) => tidy({ ...b, ind: Math.max(0, (b.ind || 0) - 1) || undefined }))),
     "home.decUp": act(() => { grid.mapCells((b) => tidy({ ...b, dp: stepDecimals(b.dp, 1) })); track("decimals"); }),
     "home.decDown": act(() => { grid.mapCells((b) => tidy({ ...b, dp: stepDecimals(b.dp, -1) })); track("decimals"); }),
+    "home.rows.insert": rowsCols("r", false), "home.cols.insert": rowsCols("c", false),
+    "home.rows.delete": rowsCols("r", true), "home.cols.delete": rowsCols("c", true),
+    "ins.row": rowsCols("r", false), "ins.col": rowsCols("c", false),
+    "home.find.find": () => findDialog("find"), "home.find.replace": () => findDialog("replace"), "home.find.goto": gotoDialog,
     "home.fill.down": fillCmd("down"), "home.fill.right": fillCmd("right"),
     "home.autosum.sum": autosum("SUM"), "home.autosum.avg": autosum("AVERAGE"), "home.autosum.count": autosum("COUNT"),
     "home.autosum.max": autosum("MAX"), "home.autosum.min": autosum("MIN"),
@@ -360,6 +385,87 @@ function mountEditorRibbon(getTab) {
   host.querySelector('[data-q="redo"]').onclick = act(() => grid.undo(true));
   host.querySelector('.rb-btn[data-id="view.normal"]').classList.add("on");
   filterLabel(); refresh();
+}
+
+// Find / Replace (Ctrl+F / Ctrl+H) in this tab. Docked top-right so the grid stays visible. Secret cells are never searched.
+let findBox = null;
+function findDialog(mode) {
+  if (findBox) findBox.close();
+  const back = modal(`<h2 id="fd-h">Find</h2>
+    <label class="sh-fd-row">Find <input id="fd-q" spellcheck="false" autocomplete="off"></label>
+    <label class="sh-fd-row" id="fd-rrow">Replace with <input id="fd-r" spellcheck="false" autocomplete="off"></label>
+    <p class="row small"><label><input type="checkbox" id="fd-case"> Match case</label><label><input type="checkbox" id="fd-whole"> Entire cell</label>
+      <label>Look in <select id="fd-in"><option value="v">Values</option><option value="f">Formulas</option></select></label></p>
+    <p class="row"><button type="button" class="primary" id="fd-next">Find next</button><button type="button" id="fd-all">Find all</button>
+      <button type="button" id="fd-rep">Replace</button><button type="button" id="fd-repall">Replace all</button>
+      <button type="button" class="link-btn" id="fd-mode"></button></p>
+    <p class="muted small" id="fd-msg" role="status">Secret cells are skipped.</p>`);
+  back.classList.add("sh-find"); findBox = back;
+  const $ = (id) => back.querySelector(id), msg = $("#fd-msg");
+  const setMode = (m) => {
+    mode = m; $("#fd-h").textContent = m === "replace" ? "Find and replace" : "Find";
+    for (const id of ["#fd-rrow", "#fd-rep", "#fd-repall"]) $(id).hidden = m !== "replace";
+    $("#fd-mode").textContent = m === "replace" ? "Find only" : "Replace…";
+  };
+  setMode(mode);
+  $("#fd-mode").onclick = () => setMode(mode === "replace" ? "find" : "replace");
+  const prevClose = back.close; back.close = () => { findBox = null; prevClose(); };
+  back.querySelector(".sh-x").onclick = back.close;
+  const opts = () => ({ matchCase: $("#fd-case").checked, whole: $("#fd-whole").checked });
+  const inFormulas = () => $("#fd-in").value === "f";
+  const isFormula = (cell) => { const r = rawOf(cell); return typeof r === "string" && r[0] === "="; };
+  const text = (a, cell) => (inFormulas() ? String(rawOf(cell) ?? "") : displayValue(calc.value(view.tab, a), cell));
+  const matches = () => findMatches(tabRec(view.tab).data.cells, $("#fd-q").value, opts(), text).filter((a) => !grid.isHidden(parseAddr(a).r));
+  // Replace edits the cell's text; in Values mode formula cells are left alone so a formula is never broken by accident.
+  const replaceable = (a) => { const cell = tabRec(view.tab).data.cells[a]; return cell != null && !(cell && typeof cell === "object" && cell.s) && (inFormulas() || !isFormula(cell)); };
+  const newRaw = (a) => replaceText(rawOf(tabRec(view.tab).data.cells[a]) ?? "", $("#fd-q").value, $("#fd-r").value, opts());
+  const next = () => {
+    const list = matches();
+    if (!$("#fd-q").value) { msg.textContent = "Type something to find."; return null; }
+    if (!list.length) { msg.textContent = "No matches in this tab."; return null; }
+    const cur = parseAddr(grid.current());
+    let i = list.findIndex((a) => { const p = parseAddr(a); return p.r > cur.r || (p.r === cur.r && p.c > cur.c); });
+    if (i < 0) i = 0;
+    grid.select(list[i]); msg.textContent = `${i + 1} of ${list.length}`;
+    return list[i];
+  };
+  $("#fd-next").onclick = () => { next(); ctx.track && ctx.track("sheets:find"); };
+  $("#fd-q").onkeydown = (e) => { if (e.key === "Enter") { e.preventDefault(); next(); } };
+  $("#fd-all").onclick = () => {
+    const list = matches();
+    if (!list.length) { msg.textContent = $("#fd-q").value ? "No matches in this tab." : "Type something to find."; return; }
+    msg.innerHTML = `${list.length} match${list.length === 1 ? "" : "es"}: ${list.slice(0, 40).map((a) => `<button type="button" class="link-btn" data-go="${a}">${a}</button>`).join(" ")}${list.length > 40 ? " …" : ""}`;
+    msg.querySelectorAll("[data-go]").forEach((b) => (b.onclick = () => grid.select(b.dataset.go)));
+    ctx.track && ctx.track("sheets:find");
+  };
+  $("#fd-rep").onclick = () => {
+    const a = grid.current();
+    if (matches().includes(a) && replaceable(a)) { grid.setMany([{ a, raw: newRaw(a) }]); ctx.track && ctx.track("sheets:replace"); }
+    next();
+  };
+  $("#fd-repall").onclick = () => {
+    const list = matches().filter(replaceable).map((a) => ({ a, raw: newRaw(a) })).filter((x) => x.raw !== String(rawOf(tabRec(view.tab).data.cells[x.a]) ?? ""));
+    if (!list.length) { msg.textContent = "Nothing to replace" + (inFormulas() ? "." : " (formula cells are skipped: set Look in to Formulas)."); return; }
+    grid.setMany(list); msg.textContent = `Replaced ${list.length} cell${list.length === 1 ? "" : "s"}. Ctrl+Z undoes it.`;
+    ctx.track && ctx.track("sheets:replace");
+  };
+  const q = $("#fd-q"); q.focus();
+}
+
+// Go To (Ctrl+G): a cell like B12 or a range like A1:C20.
+function gotoDialog() {
+  const back = modal(`<h2>Go to</h2><label class="sh-fd-row">Cell or range <input id="gt-a" placeholder="B12 or A1:C20" spellcheck="false" autocomplete="off"></label>
+    <p class="row"><button type="button" class="primary" id="gt-ok">Go</button></p><p class="muted small" id="gt-msg"></p>`);
+  const inp = back.querySelector("#gt-a");
+  const go = () => {
+    const [a, b] = inp.value.trim().toUpperCase().replace(/\$/g, "").split(":");
+    if (!parseAddr(a || "") || (b && !parseAddr(b))) { back.querySelector("#gt-msg").textContent = "Type a cell like B12 or a range like A1:C20."; return; }
+    back.close(); grid.select(a); if (b) grid.select(b, true);
+    ctx.track && ctx.track("sheets:goto");
+  };
+  back.querySelector("#gt-ok").onclick = go;
+  inp.onkeydown = (e) => { if (e.key === "Enter") { e.preventDefault(); go(); } };
+  inp.focus();
 }
 
 // Filter the column the cursor is in: tick the values to keep. Row 1 is treated as the header.

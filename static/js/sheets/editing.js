@@ -1,5 +1,5 @@
 // Pure helpers for Home-tab editing commands (SHEETS-RIBBON-PLAN.md, P2). No DOM: tested in tests/sheets.test.mjs.
-import { addr, shiftFormula } from "./formula.js";
+import { addr, parseAddr, numToCol, colToNum, shiftFormula } from "./formula.js";
 
 const rawOf = (cell) => (cell && typeof cell === "object" ? cell.v : cell);
 
@@ -91,3 +91,94 @@ export const stepFontSize = (fs, d) => {
   const at = i < 0 ? FONT_SIZES.length - 1 : FONT_SIZES[i] === cur ? i : d > 0 ? i - 1 : i;
   return FONT_SIZES[Math.max(0, Math.min(FONT_SIZES.length - 1, at + d))];
 };
+
+// ---------- insert / delete rows and columns ----------
+
+const unquote = (p) => (p[0] === "'" ? p.slice(1, -2).replace(/''/g, "'") : p.slice(0, -1));
+/** Where index i goes: a number, or null when it was deleted. */
+const moveIdx = (i, { at, n, del }) => (del ? (i < at ? i : i >= at + n ? i - n : null) : i >= at ? i + n : i);
+
+/**
+ * Rewrite a formula's references after rows (axis "r") or columns (axis "c") are inserted or deleted.
+ * op = { axis, at, n, del, hits(sheetName|null) → true when a reference points at the edited tab }.
+ * Like Excel: absolute refs move too; a deleted single ref becomes #REF!; a range shrinks, or becomes #REF! when all of it goes.
+ */
+export function adjustRefs(src, op) {
+  if (typeof src !== "string" || src[0] !== "=") return src;
+  const re = /("(?:[^"]|"")*")|(?<![\w$.])((?:'(?:[^']|'')*'|[A-Za-z_][\w.]*)!)?(?:(\$?)([A-Za-z]{1,3})(\$?)(\d{1,7})(?::(\$?)([A-Za-z]{1,3})(\$?)(\d{1,7}))?|(\$?)([A-Za-z]{1,3}):(\$?)([A-Za-z]{1,3}))(?![\w(!])/g;
+  return src.replace(re, (m, str, sh, d1, c1, d2, r1, d3, c2, d4, r2, e1, k1, e2, k2) => {
+    if (str) return str;
+    if (!op.hits(sh ? unquote(sh) : null)) return m;
+    const pre = sh || "";
+    if (k1) { // whole columns A:C
+      if (op.axis !== "c") return m;
+      const span = moveSpan(colToNum(k1), colToNum(k2), op);
+      return span ? `${pre}${e1}${numToCol(span[0])}:${e2}${numToCol(span[1])}` : "#REF!";
+    }
+    const a = { c: colToNum(c1), r: +r1 };
+    if (!c2) {
+      const v = moveIdx(a[op.axis], op);
+      if (v == null) return "#REF!";
+      a[op.axis] = v; return `${pre}${d1}${numToCol(a.c)}${d2}${a.r}`;
+    }
+    const b = { c: colToNum(c2), r: +r2 };
+    const span = moveSpan(a[op.axis], b[op.axis], op);
+    if (!span) return "#REF!";
+    [a[op.axis], b[op.axis]] = span;
+    return `${pre}${d1}${numToCol(a.c)}${d2}${a.r}:${d3}${numToCol(b.c)}${d4}${b.r}`;
+  });
+}
+function moveSpan(x, y, op) {
+  let lo = Math.min(x, y), hi = Math.max(x, y);
+  if (!op.del) return [moveIdx(lo, op), moveIdx(hi, op)];
+  const { at, n } = op;
+  if (lo >= at && hi < at + n) return null;
+  lo = lo < at ? lo : lo >= at + n ? lo - n : at;
+  hi = hi < at ? hi : hi >= at + n ? hi - n : at - 1;
+  return [lo, hi];
+}
+
+/** Move a tab's cells for an insert/delete. rewrite(raw) fixes formulas. Returns the new cells map. */
+export function shiftCells(cells, op, rewrite = (x) => x) {
+  const out = {};
+  for (const [a, cell] of Object.entries(cells)) {
+    const p = parseAddr(a); if (!p) continue;
+    const v = moveIdx(p[op.axis], op); if (v == null) continue;
+    p[op.axis] = v;
+    const raw = rawOf(cell), nr = rewrite(raw);
+    out[addr(p.c, p.r)] = nr === raw ? cell : cell && typeof cell === "object" ? { ...cell, v: nr } : nr;
+  }
+  return out;
+}
+
+/** Re-key an object keyed by column number (widths, filter) for a column insert/delete. */
+export function shiftKeys(obj, op) {
+  if (!obj) return obj;
+  const out = {};
+  for (const [k, v] of Object.entries(obj)) { const n = moveIdx(+k, op); if (n != null) out[n] = v; }
+  return Object.keys(out).length ? out : undefined;
+}
+
+// ---------- find / replace ----------
+const escRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+/** A RegExp for the query: whole = the entire cell must match. */
+export const findRegex = (q, { matchCase, whole } = {}, global = false) =>
+  new RegExp(whole ? `^${escRe(q)}$` : escRe(q), (matchCase ? "" : "i") + (global ? "g" : ""));
+
+/**
+ * Cells matching q, in reading order (row by row). text(a, cell) gives what to search (shown value or formula).
+ * Secret cells are never searched.
+ */
+export function findMatches(cells, q, opts, text) {
+  if (!q) return [];
+  const re = findRegex(q, opts), out = [];
+  for (const [a, cell] of Object.entries(cells)) {
+    if (cell && typeof cell === "object" && cell.s) continue;
+    const t = text(a, cell);
+    if (t != null && t !== "" && re.test(String(t))) out.push(a);
+  }
+  return out.map((a) => [a, parseAddr(a)]).sort((x, y) => x[1].r - y[1].r || x[1].c - y[1].c).map((x) => x[0]);
+}
+
+/** Replace q with rep inside a raw cell value (string). */
+export const replaceText = (raw, q, rep, opts) => String(raw).replace(findRegex(q, opts, true), () => rep);

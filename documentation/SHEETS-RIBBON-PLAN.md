@@ -78,7 +78,7 @@ Last updated: 4 Dec 2026. Parent tracker: [SHEETS-V2-PAYMENTS.md](SHEETS-V2-PAYM
 | fx list | Formulas › Function Library › "Insert Function" (enables Formulas tab) | 🧪 |
 | Export ▾ | File › Export (keep header button too) | 🧪 |
 
-After P1 enabled tabs = File, Home, Formulas, Data, View. Insert, Page Layout, Review and Tools are drawn disabled.
+After P1 enabled tabs = File, Home, Formulas, Data, View. Since P2 (rows/columns) Insert is enabled too. Page Layout, Review and Tools are drawn disabled.
 
 **Built 4 Dec (P0 + P1), not yet browser-checked:**
 - `static/js/sheets/ribbon.js`: icon set (own SVGs), the full `RIBBON` config (every tab/group/button in this plan), `mountRibbon()`. A control is enabled only if `index.js` registers a handler for its id; menus are enabled if any item has one; groups/tabs with none are greyed.
@@ -96,6 +96,11 @@ After P1 enabled tabs = File, Home, Formulas, Data, View. Insert, Page Layout, R
 - Tracking: `sheets:cut|copy|paste[:mode]|underline|strike|fontsize|clear|align|decimals|fill|autosum|fill-colour|font-colour` (existing `sheets:` admin card).
 - Tests: 3 `home editing:` tests. 103/103 pass, build OK.
 - Still ⬜ in P2: font family, borders, vertical align, justify, wrap, merge, format conversion, rows/columns insert-delete-hide, tab colour/hide, Find/Replace, Fill series, Paste formulas/formats only.
+
+**Built 4 Dec (P2, second pass), not yet browser-checked:**
+- `editing.js`: `adjustRefs` (rewrites refs for row/column insert/delete, sheet-prefix aware, skips strings), `shiftCells`, `shiftKeys`, `findMatches`, `replaceText`. `grid.js`: `insertDelete`, `setMany`, `clearUndo`, Ctrl+F/H/G hook.
+- Tracking: `sheets:rows:insert|rows:delete|cols:insert|cols:delete|find|replace|goto`.
+- Tests: `rows/columns:` and `find/replace:`. 105/105 pass, build OK.
 
 ---
 
@@ -144,8 +149,8 @@ After P1 enabled tabs = File, Home, Formulas, Data, View. Insert, Page Layout, R
 ### Cells / Rows and Columns
 | Button | Status | Notes |
 |---|---|---|
-| Insert row / column (above, left) | ⬜ | Must shift formula references. |
-| Delete row / column | ⬜ | Same; `#REF!` for deleted refs. |
+| Insert row / column (above, left) | 🧪 | Inserts as many as are selected. Refs shift (absolute too, like Excel), in this tab and in other tabs' `Tab!A1` refs; column widths and filters move. Also Insert › Cells (Insert tab now enabled). |
+| Delete row / column | 🧪 | Deleted single refs → `#REF!`; ranges shrink. Undo works, except when other tabs' formulas changed: then undo history is cleared and a notice says so ⬜ (cross-tab undo). |
 | Row height / column width (dialog), AutoFit | ⬜ | Drag-resize column exists. Row resize new. |
 | Hide / unhide rows and columns | ⬜ | Reuse filter's hidden-row rendering. |
 | Sheets ▾ (insert, rename, delete, move, hide, tab colour) | 🟡 | Same actions as the tab right-click menu; see "Tab management" below. |
@@ -185,7 +190,7 @@ Today: right-click or double-click a tab opens a small menu (`tabMenu()` in `ind
 | Sort ▾ | 🟡 | A→Z / Z→A exist. Custom sort (multi-level) in P3. |
 | Filter ▾ | 🧪 | Exists. |
 | Freeze Panes ▾ | 🧪 | Exists. |
-| Find ▾ (Find, Replace, Go To) | ⬜ | Ctrl+F / Ctrl+H. Skip secret cells' values. |
+| Find ▾ (Find, Replace, Go To) | 🧪 | Ctrl+F / Ctrl+H / Ctrl+G. Docked dialog: Find next, Find all (clickable list), Replace, Replace all (one undo step); match case, entire cell, look in values/formulas. Secret cells and filtered-out rows are skipped; in Values mode Replace leaves formula cells alone. This tab only — "whole workbook" ⬜. |
 
 ### Privacy (ours, not in Excel)
 | Button | Status | Notes |
@@ -269,7 +274,7 @@ Today: right-click or double-click a tab opens a small menu (`tabMenu()` in `ind
 ### Insert
 | Item | Status | Notes |
 |---|---|---|
-| Insert rows/columns/cells | ⬜ | Same as Home › Cells. |
+| Insert rows/columns/cells | 🧪 | Row above / Column left. Shift-cells-down/right ⬜. |
 | PivotTable | ⏸ | |
 | Chart (column, line, pie) | ⏸ | P7. |
 | Picture, Shapes, Text box | ❌ | |
@@ -326,3 +331,4 @@ Charts, PivotTables, Consolidate, Split Window, Page Break Preview, Version hist
 | 4 Dec 2026 | Plan created from Excel/WPS reference screenshots (Home, Data, View). |
 | 4 Dec 2026 | P0 and P1 built (🧪). |
 | 4 Dec 2026 | P2 first pass (🟡): clipboard buttons, underline/strike, size, colours, clear, align, indent, decimals, fill, AutoSum. |
+| 4 Dec 2026 | P2: insert/delete rows and columns with reference updates; Find / Replace / Go To. |
