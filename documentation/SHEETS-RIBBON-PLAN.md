@@ -34,8 +34,8 @@ Last updated: 4 Dec 2026. Parent tracker: [SHEETS-V2-PAYMENTS.md](SHEETS-V2-PAYM
 
 | Phase | Scope | Status |
 |---|---|---|
-| P0 | Ribbon shell: tab strip, groups, config, icons, disabled states, collapse, mobile | ⬜ |
-| P1 | Move everything that exists today into Home / Data / View | ⬜ |
+| P0 | Ribbon shell: tab strip, groups, config, icons, disabled states, collapse, mobile | 🧪 |
+| P1 | Move everything that exists today into Home / Data / View | 🧪 |
 | P2 | Home tab: font, alignment, number, cells, editing groups | ⬜ |
 | P3 | Data tab: filter/sort upgrades, duplicates, validation, text-to-columns, group | ⬜ |
 | P4 | View tab: show/hide, zoom, freeze, highlight row & column | ⬜ |
@@ -49,18 +49,18 @@ Last updated: 4 Dec 2026. Parent tracker: [SHEETS-V2-PAYMENTS.md](SHEETS-V2-PAYM
 
 | # | Item | Status | Notes |
 |---|---|---|---|
-| 0.1 | Tab strip: File · Home · Insert · Page Layout · Formulas · Data · Review · View · Tools | ⬜ | Home selected by default; remember last tab per user (localStorage). |
-| 0.2 | Ribbon config + renderer (`ribbon.js`) | ⬜ | Rule 2. |
-| 0.3 | Group layout with caption under each group and vertical dividers | ⬜ | Large button (icon over label) and small rows (icon + label, 2–3 stacked), like Excel. |
-| 0.4 | Control kinds: button, split button (main + ▾), dropdown menu, toggle, select (font/size/number format), checkbox | ⬜ | Reuse `.sh-menu` close-on-outside-click logic. |
-| 0.5 | Disabled states for tab / group / button + "coming soon" tooltip | ⬜ | Rule 1. |
-| 0.6 | Quick access row (left of tabs): Save state, Undo, Redo, Print | ⬜ | Undo/Redo exist today. Print enabled in P6. |
-| 0.7 | Collapse/expand ribbon (double-click a tab, Ctrl+F1) | ⬜ | |
-| 0.8 | Toggle states reflect the active cell (Bold lit when cell is bold, etc.) | ⬜ | Update on selection change. |
+| 0.1 | Tab strip: File · Home · Insert · Page Layout · Formulas · Data · Review · View · Tools | 🧪 | Home selected by default; remember last tab per user (localStorage). |
+| 0.2 | Ribbon config + renderer (`ribbon.js`) | 🧪 | Rule 2. |
+| 0.3 | Group layout with caption under each group and vertical dividers | 🧪 | Large button (icon over label) and small rows (icon + label, 2–3 stacked), like Excel. |
+| 0.4 | Control kinds: button, split button (main + ▾), dropdown menu, toggle, select (font/size/number format), checkbox | 🧪 | Reuse `.sh-menu` close-on-outside-click logic. |
+| 0.5 | Disabled states for tab / group / button + "coming soon" tooltip | 🧪 | Rule 1. |
+| 0.6 | Quick access row (left of tabs): Save state, Undo, Redo, Print | 🧪 | Undo/Redo exist today. Print enabled in P6. |
+| 0.7 | Collapse/expand ribbon (double-click a tab, Ctrl+F1) | 🧪 | |
+| 0.8 | Toggle states reflect the active cell (Bold lit when cell is bold, etc.) | 🧪 | Update on selection change. |
 | 0.9 | Keyboard: Alt key tips | ⏸ | Nice to have later. |
-| 0.10 | Mobile (< 768 px): ribbon scrolls horizontally; tab strip stays | ⬜ | |
-| 0.11 | Keep header row (← All workbooks, title, Saved ✓, E2E badge, Export) above ribbon | ⬜ | Export moves into File in P6; keep both until then. |
-| 0.12 | Formula bar and name box unchanged; hide/show from View | ⬜ | |
+| 0.10 | Mobile (< 768 px): ribbon scrolls horizontally; tab strip stays | 🧪 | |
+| 0.11 | Keep header row (← All workbooks, title, Saved ✓, E2E badge, Export) above ribbon | 🧪 | Export moves into File in P6; keep both until then. |
+| 0.12 | Formula bar and name box unchanged; hide/show from View | 🧪 | |
 
 ---
 
@@ -68,17 +68,27 @@ Last updated: 4 Dec 2026. Parent tracker: [SHEETS-V2-PAYMENTS.md](SHEETS-V2-PAYM
 
 | Feature (exists today) | New home | Status |
 |---|---|---|
-| Undo / Redo | Quick access row | ⬜ |
-| Bold, Italic | Home › Font | ⬜ |
-| ₹, $, %, 1,000, Date, Plain | Home › Number (select + buttons) | ⬜ |
-| Make secret | Home › own group "Privacy" (after Editing) | ⬜ |
-| Sort ▾ (A→Z, Z→A) | Home › Editing and Data › Sort & Filter | ⬜ |
-| Filter | Home › Editing and Data › Sort & Filter | ⬜ |
-| Freeze ▾ | Home › Cells-area "Freeze Panes" and View › Window | ⬜ |
-| fx list | Formulas › Function Library › "Insert Function" (enables Formulas tab) | ⬜ |
-| Export ▾ | File › Export (keep header button too) | ⬜ |
+| Undo / Redo | Quick access row | 🧪 |
+| Bold, Italic | Home › Font | 🧪 |
+| ₹, $, %, 1,000, Date, Plain | Home › Number (select + buttons) | 🧪 |
+| Make secret | Home › own group "Privacy" (after Editing) | 🧪 |
+| Sort ▾ (A→Z, Z→A) | Home › Editing and Data › Sort & Filter | 🧪 |
+| Filter | Home › Editing and Data › Sort & Filter | 🧪 |
+| Freeze ▾ | Home › Cells-area "Freeze Panes" and View › Window | 🧪 |
+| fx list | Formulas › Function Library › "Insert Function" (enables Formulas tab) | 🧪 |
+| Export ▾ | File › Export (keep header button too) | 🧪 |
 
-After P1 enabled tabs = Home, Formulas, Data, View, File.
+After P1 enabled tabs = File, Home, Formulas, Data, View. Insert, Page Layout, Review and Tools are drawn disabled.
+
+**Built 4 Dec (P0 + P1), not yet browser-checked:**
+- `static/js/sheets/ribbon.js`: icon set (own SVGs), the full `RIBBON` config (every tab/group/button in this plan), `mountRibbon()`. A control is enabled only if `index.js` registers a handler for its id; menus are enabled if any item has one; groups/tabs with none are greyed.
+- `index.js` → `mountEditorRibbon()` holds the handler map. Old `.sh-tools` toolbar removed. Header Export kept.
+- Toggle state: Bold, Italic, Make secret light up and the Number format select follows the active cell (on select and after edits).
+- Last ribbon tab and collapsed state are remembered in `localStorage` (`po-sheets-ribbon-tab`, `po-sheets-ribbon-min`). Collapse via ⌃ button, double-click a tab, or Ctrl+F1.
+- Popup menus are attached to `<body>` so the horizontally scrolling ribbon doesn't clip them.
+- Tracking: `sheets:ribbon:<tab>` on tab switch (shown in the existing `sheets:` admin card). Existing `sheets:sort`, `sheets:freeze`, `sheets:export:*` kept.
+- Test: `ribbon:` test in `tests/sheets.test.mjs` (tab list, unique ids, icons exist). 100/100 pass, build OK.
+- **To check in a browser:** layout at 1440 and 390 widths, menus position, Ctrl+F1 not stolen by the browser, v2 colours.
 
 ---
 
@@ -307,3 +317,4 @@ Charts, PivotTables, Consolidate, Split Window, Page Break Preview, Version hist
 | Date | Change |
 |---|---|
 | 4 Dec 2026 | Plan created from Excel/WPS reference screenshots (Home, Data, View). |
+| 4 Dec 2026 | P0 and P1 built (🧪). |

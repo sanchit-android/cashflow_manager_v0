@@ -59,7 +59,7 @@ The editor's Excel-style ribbon (toolbar redesign, all tabs and buttons, phases 
 
 | Item | Status | Notes |
 |---|---|---|
-| Excel-style ribbon toolbar | ⬜ | See [SHEETS-RIBBON-PLAN.md](SHEETS-RIBBON-PLAN.md). |
+| Excel-style ribbon toolbar | 🟡 | P0 + P1 built (🧪); see [SHEETS-RIBBON-PLAN.md](SHEETS-RIBBON-PLAN.md). |
 | Spreadsheet engine | 🔁 🧪 | Plan: Univer (Apache-2.0). Built: own engine in `formula.js`, no outside libraries, about 63 KB minified (about 18 KB over the network), lazy-loaded. 9 engine tests pass. |
 | Excel functions | 🟡 | About 110 built (maths, stats, IF family, SUMIF(S)/COUNTIF(S), VLOOKUP, XLOOKUP, INDEX/MATCH, text, dates, PMT, FV, NPV, IRR, `EMI()`). The plan said "complete Excel functions" (Univer has 500+). Add functions as users ask for them; the `ChatMiss`-style logging idea applies here too. |
 | Recalculation | ✅ | Only dependent cells are recalculated. 20,000 formulas take about 100 ms on first load. |

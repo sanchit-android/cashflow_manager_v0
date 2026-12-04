@@ -8,13 +8,14 @@ import { Calc, FUNCTION_NAMES, addr, parseAddr, isErr, literal } from "./formula
 import { mountGrid, displayValue } from "./grid.js";
 import { toXlsx, toCsv, download } from "./export.js";
 import { TEMPLATES } from "./templates.js";
+import { mountRibbon, ICONS } from "./ribbon.js";
 
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const rawOf = (cell) => (cell && typeof cell === "object" ? cell.v : cell);
 const LOCK = '<svg viewBox="0 0 24 24" width="13" height="13" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>';
 const ago = (iso) => { if (!iso) return ""; const m = Math.round((Date.now() - new Date(iso)) / 60000); return m < 1 ? "just now" : m < 60 ? `${m} min ago` : m < 1440 ? `${Math.round(m / 60)} h ago` : new Date(iso).toLocaleDateString("en-IN", { day: "numeric", month: "short" }); };
 
-let ctx, root, view = { book: null, tab: null }, grid = null, calc = null, saveTimers = new Map(), status = "saved", payCfg = null;
+let ribbon = null, ctx, root, view = { book: null, tab: null }, grid = null, calc = null, saveTimers = new Map(), status = "saved", payCfg = null;
 
 /** ctx: { store, ent, track, readXlsx, api, signedIn } */
 export function mountSheets(host, context) {
@@ -26,7 +27,8 @@ export function mountSheets(host, context) {
   else if (remembered && bookRec(remembered)) openBook(remembered);
   else home();
 }
-export function unmountSheets() { flushAll(); if (grid) { grid.destroy(); grid = null; } }
+export function unmountSheets() { flushAll(); dropRibbon(); if (grid) { grid.destroy(); grid = null; } }
+function dropRibbon() { if (ribbon) { ribbon.destroy(); ribbon = null; } }
 
 // ---------- data ----------
 const books = () => ctx.store.ofType("sheetbook").sort((a, b) => String(b.data.updated || "").localeCompare(String(a.data.updated || "")));
@@ -82,6 +84,7 @@ async function createBook(name, tabs) {
 
 // ---------- home (workbooks) ----------
 function home() {
+  dropRibbon();
   if (grid) { grid.destroy(); grid = null; }
   view = { book: null, tab: null };
   try { sessionStorage.removeItem("po-sheets-book"); } catch (e) { /* ignore */ }
@@ -201,30 +204,7 @@ function openBook(bookId, tabId) {
       <div class="sh-menu-wrap"><button type="button" id="sh-export" aria-haspopup="menu">Export ▾</button>
         <div class="sh-menu" id="sh-export-menu" role="menu" hidden><button type="button" role="menuitem" data-exp="xlsx">Excel (.xlsx), all tabs</button><button type="button" role="menuitem" data-exp="csv">CSV, this tab</button></div></div>
     </div>
-    <div class="sh-tools" role="toolbar" aria-label="Format">
-      <button type="button" data-undo title="Undo (Ctrl+Z)" aria-label="Undo">↶</button><button type="button" data-redo title="Redo (Ctrl+Y)" aria-label="Redo">↷</button>
-      <span class="sh-sep"></span>
-      <button type="button" data-tog="b" title="Bold (Ctrl+B)" aria-label="Bold"><b>B</b></button>
-      <button type="button" data-tog="i" title="Italic (Ctrl+I)" aria-label="Italic"><i>I</i></button>
-      <button type="button" data-fmt="inr" title="Rupees">₹</button><button type="button" data-fmt="usd" title="Dollars">$</button>
-      <button type="button" data-fmt="pct" title="Percent">%</button><button type="button" data-fmt="num" title="Number with commas">1,000</button>
-      <button type="button" data-fmt="date" title="Date">Date</button><button type="button" data-fmt="" title="Clear number format">Plain</button>
-      <span class="sh-sep"></span>
-      <button type="button" data-tog="s" class="sh-secret-btn" title="Hide the value (double-click a cell to reveal for 10 seconds)">Make secret</button>
-      <span class="sh-sep"></span>
-      <div class="sh-menu-wrap"><button type="button" id="sh-sort" aria-haspopup="menu">Sort ▾</button>
-        <div class="sh-menu" id="sh-sort-menu" role="menu" hidden>
-          <button type="button" role="menuitem" data-sort="asc">A → Z by this column</button><button type="button" role="menuitem" data-sort="desc">Z → A by this column</button>
-          <p class="sh-menu-note muted small">Row 1 stays put as the header. Select rows first to sort only those.</p></div></div>
-      <button type="button" id="sh-filter" title="Show only some rows, by the values in this column">Filter</button>
-      <div class="sh-menu-wrap"><button type="button" id="sh-freeze" aria-haspopup="menu">Freeze ▾</button>
-        <div class="sh-menu" id="sh-freeze-menu" role="menu" hidden>
-          <button type="button" role="menuitem" data-fz="1,0">Top row</button><button type="button" role="menuitem" data-fz="2,0">Top 2 rows</button>
-          <button type="button" role="menuitem" data-fz="0,1">First column</button><button type="button" role="menuitem" data-fz="cur">Up to the selected cell</button>
-          <button type="button" role="menuitem" data-fz="0,0">No frozen panes</button></div></div>
-      <span class="spacer"></span>
-      <button type="button" id="sh-fx" title="Functions" aria-haspopup="dialog">fx list</button>
-    </div>
+    <div class="sh-ribbon" id="sh-ribbon"></div>
     <div class="sh-fbar"><span class="sh-name" id="sh-name">A1</span><span class="sh-fx-label" aria-hidden="true">fx</span>
       <input id="sh-formula" aria-label="Cell contents or formula" spellcheck="false" autocomplete="off" placeholder="Type a value or a formula like =SUM(B2:B9)"></div>
     <div class="sh-gridhost" id="sh-grid"></div>
@@ -239,7 +219,7 @@ function openBook(bookId, tabId) {
   const t = getTab(view.tab);
   grid = mountGrid(root.querySelector("#sh-grid"), {
     tab: t, calc,
-    onChange: () => { const rec = tabRec(view.tab); rec.data.cells = getTab(view.tab).cells; queueSave(view.tab); },
+    onChange: () => { const rec = tabRec(view.tab); rec.data.cells = getTab(view.tab).cells; queueSave(view.tab); if (ribbon) ribbon.setState(cellState(rec.data.cells[grid.current()])); },
     onWidth: () => { const rec = tabRec(view.tab); rec.data.widths = getTab(view.tab).widths; queueSave(view.tab); },
     onLayout: () => {
       const rec = tabRec(view.tab), live = grid.tabObj();
@@ -251,6 +231,7 @@ function openBook(bookId, tabId) {
       if (document.activeElement !== formula) formula.value = cell && typeof cell === "object" && cell.s ? "" : raw;
       formula.placeholder = cell && typeof cell === "object" && cell.s ? "Secret cell: double-click to reveal" : "Type a value or a formula like =SUM(B2:B9)";
       aggregate(range);
+      if (ribbon) ribbon.setState(cellState(cell));
     },
     onEditing: (v) => { formula.value = v; },
   });
@@ -265,37 +246,11 @@ function openBook(bookId, tabId) {
     const name = prompt("Workbook name", bookRec(view.book).data.name);
     if (name && name.trim()) { const r = bookRec(view.book); await saveBook(r.id, { ...r.data, name: name.trim().slice(0, 80) }); root.querySelector("#sh-title").textContent = name.trim(); }
   };
-  root.querySelector("[data-undo]").onclick = () => { grid.undo(); grid.focus(); };
-  root.querySelector("[data-redo]").onclick = () => { grid.undo(true); grid.focus(); };
-  root.querySelectorAll("[data-tog]").forEach((b) => (b.onclick = () => { grid.toggle(b.dataset.tog); grid.focus(); }));
-  root.querySelectorAll("[data-fmt]").forEach((b) => (b.onclick = () => { grid.toggle("f", b.dataset.fmt || ""); grid.focus(); }));
-  root.querySelector("#sh-fx").onclick = fxList;
   const exp = root.querySelector("#sh-export"), menu = root.querySelector("#sh-export-menu");
-  const menus = [[exp, menu], [root.querySelector("#sh-sort"), root.querySelector("#sh-sort-menu")], [root.querySelector("#sh-freeze"), root.querySelector("#sh-freeze-menu")]];
-  menus.forEach(([btn, m]) => (btn.onclick = () => { const open = m.hidden; menus.forEach(([, x]) => (x.hidden = true)); m.hidden = !open; }));
-  document.addEventListener("click", (e) => { const w = e.target.closest(".sh-menu-wrap"); menus.forEach(([, m]) => { if (!w || !w.contains(m)) m.hidden = true; }); });
-  root.querySelectorAll("[data-sort]").forEach((b) => (b.onclick = () => {
-    menus[1][1].hidden = true;
-    const n = grid.sort(b.dataset.sort);
-    if (!n) notice("Nothing to sort yet: add a few rows under the header first.");
-    else ctx.track && ctx.track("sheets:sort");
-    grid.focus();
-  }));
-  root.querySelector("#sh-filter").onclick = filterDialog;
-  filterLabel();
-  root.querySelectorAll("[data-fz]").forEach((b) => (b.onclick = () => {
-    menus[2][1].hidden = true;
-    if (b.dataset.fz === "cur") grid.setFreeze(); else { const [r, c] = b.dataset.fz.split(",").map(Number); grid.setFreeze(r, c); }
-    ctx.track && ctx.track("sheets:freeze");
-    grid.focus();
-  }));
-  menu.querySelectorAll("[data-exp]").forEach((b) => (b.onclick = () => {
-    menu.hidden = true;
-    const bk = bookRec(view.book), list = tabsOf(view.book).map((x) => getTab(x.id)), v = (tid, a) => calc.value(tid, a);
-    if (b.dataset.exp === "xlsx") download(toXlsx(list, v), `${bk.data.name}.xlsx`);
-    else download(toCsv(getTab(view.tab), v), `${bk.data.name} - ${getTab(view.tab).name}.csv`);
-    ctx.track && ctx.track("sheets:export:" + b.dataset.exp);
-  }));
+  exp.onclick = () => { menu.hidden = !menu.hidden; };
+  document.addEventListener("click", (e) => { if (!e.target.closest(".sh-menu-wrap")) menu.hidden = true; });
+  mountEditorRibbon(getTab);
+  menu.querySelectorAll("[data-exp]").forEach((b) => (b.onclick = () => { menu.hidden = true; exportAs(b.dataset.exp, getTab); }));
   root.querySelector("#sh-addtab").onclick = addTab;
   drawTabs();
   grid.focus();
@@ -303,11 +258,62 @@ function openBook(bookId, tabId) {
 }
 
 function filterLabel() {
-  const b = root && root.querySelector("#sh-filter"); if (!b || !grid) return;
+  if (!root || !grid) return;
   const n = grid.filteredCount(), hid = grid.hiddenCount();
-  b.textContent = n ? `Filter (${n})` : "Filter";
-  b.classList.toggle("on", !!n);
-  b.title = n ? `${hid} row${hid === 1 ? "" : "s"} hidden by filters` : "Show only some rows, by the values in this column";
+  root.querySelectorAll('.rb-btn[data-id="home.filter"], .rb-btn[data-id="data.filter"]').forEach((b) => {
+    const l = b.querySelector(".rb-label"); if (l) l.textContent = n ? `Filter (${n})` : "Filter";
+    b.classList.toggle("on", !!n);
+    b.title = n ? `${hid} row${hid === 1 ? "" : "s"} hidden by filters` : "Show only some rows, by the values in this column";
+  });
+}
+
+const cellState = (cell) => (cell && typeof cell === "object" ? { b: cell.b, i: cell.i, s: cell.s, f: cell.f } : {});
+
+function exportAs(kind, getTab) {
+  const bk = bookRec(view.book), list = tabsOf(view.book).map((x) => getTab(x.id)), v = (tid, a) => calc.value(tid, a);
+  if (kind === "xlsx") download(toXlsx(list, v), `${bk.data.name}.xlsx`);
+  else download(toCsv(getTab(view.tab), v), `${bk.data.name} - ${getTab(view.tab).name}.csv`);
+  ctx.track && ctx.track("sheets:export:" + kind);
+}
+
+// The Excel-style ribbon (SHEETS-RIBBON-PLAN.md, P0/P1). An id listed here is enabled; everything else stays greyed.
+function mountEditorRibbon(getTab) {
+  dropRibbon();
+  const track = (e) => ctx.track && ctx.track("sheets:" + e);
+  const refresh = () => { const c = tabRec(view.tab).data.cells[grid.current()]; ribbon && ribbon.setState(cellState(c)); };
+  const act = (fn) => () => { fn(); refresh(); grid.focus(); };
+  const fmt = (f) => act(() => grid.toggle("f", f));
+  const sort = (dir) => act(() => {
+    const n = grid.sort(dir);
+    if (!n) notice("Nothing to sort yet: add a few rows under the header first."); else track("sort");
+  });
+  const freeze = (r, c) => act(() => { if (r == null) grid.setFreeze(); else grid.setFreeze(r, c); track("freeze"); });
+  const actions = {
+    "file.open": () => { flushAll(); home(); },
+    "file.rename": () => root.querySelector("#sh-title").click(),
+    "file.export.xlsx": () => exportAs("xlsx", getTab),
+    "file.export.csv": () => exportAs("csv", getTab),
+    "home.bold": act(() => grid.toggle("b")),
+    "home.italic": act(() => grid.toggle("i")),
+    "home.numfmt": (v) => fmt(v)(),
+    "home.fmt.inr": fmt("inr"), "home.fmt.usd": fmt("usd"), "home.fmt.pct": fmt("pct"),
+    "home.fmt.num": fmt("num"), "home.fmt.date": fmt("date"), "home.fmt.plain": fmt(""),
+    "home.secret": act(() => grid.toggle("s")),
+    "home.filter": filterDialog, "data.filter": filterDialog,
+    "sort.asc": sort("asc"), "sort.desc": sort("desc"),
+    "freeze.1,0": freeze(1, 0), "freeze.2,0": freeze(2, 0), "freeze.0,1": freeze(0, 1), "freeze.0,0": freeze(0, 0), "freeze.cur": freeze(),
+    "fx.insert": fxList,
+    "view.normal": () => grid.focus(),
+  };
+  const quick = `<button type="button" class="rb-q" data-q="undo" title="Undo (Ctrl+Z)" aria-label="Undo">${ICONS.undo}</button>
+    <button type="button" class="rb-q" data-q="redo" title="Redo (Ctrl+Y)" aria-label="Redo">${ICONS.redo}</button>
+    <button type="button" class="rb-q" title="Print — coming soon" aria-label="Print" aria-disabled="true" disabled>${ICONS.print}</button>`;
+  const host = root.querySelector("#sh-ribbon");
+  ribbon = mountRibbon(host, { actions, quick, onTab: (id) => track("ribbon:" + id) });
+  host.querySelector('[data-q="undo"]').onclick = act(() => grid.undo());
+  host.querySelector('[data-q="redo"]').onclick = act(() => grid.undo(true));
+  host.querySelector('.rb-btn[data-id="view.normal"]').classList.add("on");
+  filterLabel(); refresh();
 }
 
 // Filter the column the cursor is in: tick the values to keep. Row 1 is treated as the header.

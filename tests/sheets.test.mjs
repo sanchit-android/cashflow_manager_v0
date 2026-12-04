@@ -149,3 +149,14 @@ test("sort with a filter: hidden rows stay put, visible rows reorder among thems
   assert.equal(out.B2, "=A2"); // moved from row 4 to row 2
   assert.ok(!ch.some((x) => x.a.endsWith("3") || x.a.endsWith("5")));
 });
+
+test("ribbon: every Excel tab is listed, ids are unique, shared menus resolve", async () => {
+  const { RIBBON, ICONS } = await import("../static/js/sheets/ribbon.js");
+  assert.deepEqual(RIBBON.map((t) => t.label), ["File", "Home", "Insert", "Page Layout", "Formulas", "Data", "Review", "View", "Tools"]);
+  const ids = RIBBON.flatMap((t) => t.groups.flatMap((g) => g.items.filter((i) => i.id).map((i) => i.id)));
+  assert.equal(new Set(ids).size, ids.length);
+  for (const t of RIBBON) for (const g of t.groups) for (const i of g.items) {
+    if (i.icon) assert.ok(ICONS[i.icon], `icon ${i.icon} for ${i.id}`);
+    if (typeof i.menu === "string") assert.ok(["sort", "freeze"].includes(i.menu));
+  }
+});

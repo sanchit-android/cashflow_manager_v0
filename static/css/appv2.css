@@ -246,8 +246,11 @@
 [data-ui="v2"] .sh-bar { background: var(--cream2); margin: -20px -24px 0; padding: 12px 24px; border-bottom: 1px solid var(--border); }
 [data-ui="v2"] .sh-title { font-size: 18px; font-weight: 800; }
 [data-ui="v2"] .sh-bar #sh-export { height: 36px; padding: 0 14px; border: 1px solid var(--border); background: var(--surface); }
-[data-ui="v2"] .sh-tools { border-top: 0; border-bottom: 1px solid var(--border); margin: 0 -24px; padding: 8px 24px; }
-[data-ui="v2"] .sh-secret-btn { background: var(--lavender) !important; border-radius: 16px !important; font-weight: 700; }
+[data-ui="v2"] .sh-ribbon { border-top: 0; margin: 0 -24px; padding: 0 18px; background: var(--cream2); }
+[data-ui="v2"] .rb-body { background: var(--surface); margin: 0 -18px; padding: 0 18px; }
+[data-ui="v2"] .rb-tab.on { color: var(--text); box-shadow: inset 0 -3px 0 #E8907A; background: var(--surface); }
+[data-ui="v2"] .rb-accent { background: var(--lavender); border-radius: 12px; }
+[data-ui="v2"] .rb-btn.on { background: var(--lavender); }
 [data-ui="v2"] .sh-fbar { border-radius: 0; border-left: 0; border-right: 0; margin: 0 -24px; }
 [data-ui="v2"] .sh-gridhost { border-left: 0; border-right: 0; margin: 0 -24px; }
 [data-ui="v2"] .sh-tabs { border-left: 0; border-right: 0; border-radius: 0; margin: 0 -24px -20px; padding: 8px 24px; background: #F3EBE0; }
@@ -266,7 +269,7 @@
   .v2-feel, #setup { order: 0; }
   .v2-nb-head .v2-chip:not(.on) { display: none; }
   .v2-win { flex-wrap: wrap; }
-  [data-ui="v2"] .sh-bar, [data-ui="v2"] .sh-tools, [data-ui="v2"] .sh-fbar, [data-ui="v2"] .sh-gridhost, [data-ui="v2"] .sh-tabs { margin-left: -14px; margin-right: -14px; }
+  [data-ui="v2"] .sh-bar, [data-ui="v2"] .sh-ribbon, [data-ui="v2"] .sh-fbar, [data-ui="v2"] .sh-gridhost, [data-ui="v2"] .sh-tabs { margin-left: -14px; margin-right: -14px; }
 }
 
 /* Optional exact fonts: add nunito-variable.woff2 and caveat-variable.woff2 to static/fonts/, then add
