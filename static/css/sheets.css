@@ -217,3 +217,7 @@ body:has(.sh-ed) .app-foot { display: none; }
 .sh-fd-row input { flex: 1; min-width: 0; }
 .sh-find .row label { display: inline-flex; align-items: center; gap: 4px; }
 @media (max-width: 767px) { .sh-modal-back.sh-find { padding: 70px 8px 8px; justify-content: center; } }
+/* Function argument hint under the editor (grid.js drawTip) */
+.sg-tip { position: absolute; z-index: 20; pointer-events: none; max-width: min(560px, calc(100% - 8px)); padding: 4px 9px; border: 1px solid var(--border); border-radius: 6px; background: var(--surface); color: var(--muted); font-size: 12.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; box-shadow: 0 4px 12px rgba(0,0,0,.12); }
+.sg-tip b { color: var(--text); }
+.sg { overflow: visible; }

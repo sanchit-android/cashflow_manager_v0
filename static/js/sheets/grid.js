@@ -11,6 +11,7 @@
 import { addr, parseAddr, numToCol, isErr, shiftFormula, fromSerial } from "./formula.js";
 import { sortChanges, usedSize } from "./sort.js";
 import { hiddenRows, columnValues, activeColumns, rowIndex, rowAt } from "./filter.js";
+import { callAt, hintParts } from "./fnhelp.js";
 import { hasFmt, tidy, fillChanges, transpose, shiftCells, shiftKeys } from "./editing.js";
 
 const ROW_H = 28, HEAD_H = 26, ROWHEAD_W = 46, DEF_W = 104, OVERSCAN = 4;
@@ -48,13 +49,14 @@ export function mountGrid(host, opts) {
       <div class="sg-colhead"></div><div class="sg-rowhead"></div><div class="sg-fhead"></div><div class="sg-corner"></div>
       <input class="sg-edit" hidden spellcheck="false" autocomplete="off" aria-label="Edit cell">
     </div></div>
+    <div class="sg-tip" role="tooltip" hidden></div>
     <textarea class="sg-keys" aria-label="Spreadsheet: use arrow keys to move, type to edit" autocomplete="off" spellcheck="false"></textarea>
   </div>`;
   const root = host.querySelector(".sg"), scroll = root.querySelector(".sg-scroll"), inner = root.querySelector(".sg-inner");
   const body = root.querySelector(".sg-body"), colhead = root.querySelector(".sg-colhead"), rowhead = root.querySelector(".sg-rowhead"), corner = root.querySelector(".sg-corner");
   const frow = root.querySelector(".sg-frow"), fcol = root.querySelector(".sg-fcol"), fboth = root.querySelector(".sg-fboth"), fhead = root.querySelector(".sg-fhead");
   const selEl = root.querySelector(".sg-sel"), curEl = root.querySelector(".sg-cur"), edit = root.querySelector(".sg-edit"), keys = root.querySelector(".sg-keys");
-  const refsEl = root.querySelector(".sg-refs");
+  const refsEl = root.querySelector(".sg-refs"), tipEl = root.querySelector(".sg-tip");
 
   const S = { cur: { c: 1, r: 1 }, anchor: { c: 1, r: 1 }, editing: false, enterMode: false, pt: null, ptDrag: false, bar: null, rows: 200, cols: 26, colX: [0], raf: 0, undo: [], redo: [], revealed: new Map(), clip: null, hidden: [], hiddenSet: new Set(), maxR: 0, filterDirty: true };
 
@@ -467,6 +469,7 @@ export function mountGrid(host, opts) {
   const REF_RE = /("(?:[^"]|"")*")|((?:'[^']+'|[A-Za-z_][\w.]*)!)?(?<![\w$.])(\$?[A-Za-z]{1,3}\$?\d{1,7})(?::(\$?[A-Za-z]{1,3}\$?\d{1,7}))?(?![\w(!])/g;
   function drawRefs() {
     const el = ed(), v = el ? el.value : "";
+    drawTip(el);
     if (!el || v[0] !== "=") { if (refsEl.innerHTML) refsEl.innerHTML = ""; return; }
     const colours = new Map(); let html = "";
     for (const m of v.matchAll(REF_RE)) {
@@ -481,6 +484,22 @@ export function mountGrid(host, opts) {
     }
     refsEl.innerHTML = html;
   }
+  // Argument hint ("SUM(number1, [number2], …)") under the cell editor, or under the formula bar when typing there.
+  function drawTip(el) {
+    const call = el && el.value[0] === "=" ? callAt(el.value, el.selectionStart) : null;
+    const parts = call && hintParts(call.name, call.arg);
+    if (!parts) { tipEl.hidden = true; return; }
+    const html = `${call.name}(${parts.map((p) => (p.on ? `<b>${esc(p.t)}</b>` : esc(p.t))).join(", ")})`;
+    if (tipEl.innerHTML !== html) tipEl.innerHTML = html;
+    tipEl.hidden = false;
+    const box = root.getBoundingClientRect(), r = el.getBoundingClientRect();
+    tipEl.style.left = Math.max(4, Math.min(r.left - box.left, box.width - tipEl.offsetWidth - 4)) + "px";
+    tipEl.style.top = Math.max(0, r.bottom - box.top + 3) + "px";
+  }
+  const tipCaret = (e) => { if (e.target === ed()) drawTip(e.target); }; // caret moved without typing
+  for (const t of ["keyup", "click", "select"]) document.addEventListener(t, tipCaret, true);
+  scroll.addEventListener("scroll", () => { if (!tipEl.hidden) drawTip(ed()); }, { passive: true });
+
   // The formula bar points too: attach it once, and while it holds a formula clicks on the grid go into it.
   function attachBar(input) {
     input.addEventListener("focus", () => { if (!S.editing) { S.bar = input; S.pt = null; drawRefs(); } });
@@ -582,6 +601,6 @@ export function mountGrid(host, opts) {
     tabObj: () => tab,
     clearFilters() { tab.filter = undefined; S.filterDirty = true; measure(); ensureVisible(); schedule(); notifySelect(); opts.onLayout && opts.onLayout(); },
     current: curAddr, range: rangeAddr,
-    destroy() { window.removeEventListener("pointermove", onDrag); window.removeEventListener("pointerup", onUp); ro && ro.disconnect(); host.innerHTML = ""; },
+    destroy() { for (const t of ["keyup", "click", "select"]) document.removeEventListener(t, tipCaret, true); window.removeEventListener("pointermove", onDrag); window.removeEventListener("pointerup", onUp); ro && ro.disconnect(); host.innerHTML = ""; },
   };
 }
