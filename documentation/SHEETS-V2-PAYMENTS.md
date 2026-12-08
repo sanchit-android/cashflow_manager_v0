@@ -1,10 +1,10 @@
 # Sheets, payments and the v2 design: full plan and status
 
-Last updated: 4 Dec 2026. Branch: working tree in `cashflow_manager_v0` (not committed yet).
+Last updated: 8 Dec 2026. Branch: `main` in `cashflow_manager_v0`, all work committed (latest `4c17112`).
 
 This is the single tracker for everything planned for **Sheets**, **payments** and the **v2 "calm money" design**: what was planned, what's built, and what's left. It replaces the earlier copy of `DEV-STATUS.md` that was in this file.
 
-On 4 Dec the statuses below were checked against the code: `static/js/sheets/*`, `core/views.py`, `core/models.py` and `core/payments.py`. Tests and browser checks have **not** been run yet. Where a row says "Built", the code exists but hasn't been verified.
+On 4 Dec the statuses below were checked against the code: `static/js/sheets/*`, `core/views.py`, `core/models.py` and `core/payments.py`. On 8 Dec the automated tests were run, and all of them pass: `npm test` 108/108, `python manage.py test core` 36/36. Rows covered by those tests are now ✅. Browser checks have **not** been done yet, so anything that needs a person clicking through it stays 🧪.
 
 **Status key**
 | Mark | Meaning |
@@ -38,16 +38,16 @@ On 4 Dec the statuses below were checked against the code: `static/js/sheets/*`,
 
 | # | Step | Status |
 |---|---|---|
-| 1 | `npm run build`, `python manage.py migrate`, `python manage.py test core`, `npm test` | ⬜ |
+| 1 | `npm run build`, `python manage.py migrate`, `python manage.py test core`, `npm test` | 🟡 8 Dec: build OK; `npm test` 108/108 pass; `test core` 36/36 pass (migrations 0012–0014 apply cleanly in the test DB). Local `migrate` done (0012–0014 applied 8 Dec). Still to do: `migrate` on production. Running locally needs `DJANGO_DEBUG=1`, because settings refuse the dev secret key otherwise. |
 | 2 | Browser check of `/appv2` at 1440×900 and 390×844 (Home, Notebook, Review, Sheets), compared against the wireframes in §8 | ⬜ |
 | 3 | Enter Cashfree and Dodo **test** keys in Admin → Payments & version. Add both webhook URLs. | ⬜ |
 | 4 | Sandbox: buy once with each provider, then refund once with each. Confirm the unlock, then read-only after the refund. | ⬜ |
 | 5 | Call the API directly with a free account and confirm a 2nd workbook or tab returns `402` | ⬜ |
 | 6 | Decide the India price (₹499 vs ₹199) and set it in Admin | ⬜ |
 | 7 | KYC: decide the entity (individual now, or wait for Pravaha.AI), then complete Cashfree and Dodo onboarding. Needs live pricing, refund, terms and privacy pages. | ⬜ |
-| 8 | Add the Nunito and Caveat `.woff2` files to `static/fonts/` and uncomment the `@font-face` rules at the end of `static/css/appv2.css` | ⬜ |
+| 8 | Add the Nunito and Caveat `.woff2` files to `static/fonts/` and uncomment the `@font-face` rules at the end of `static/css/appv2.css` | ⬜ (8 Dec: `static/fonts/` doesn't exist yet) |
 | 9 | Switch both providers to `live`, then switch users to v2 | ⬜ |
-| 10 | Commit the working tree | ⬜ |
+| 10 | Commit the working tree | ✅ Done; everything up to `4c17112` is on `main` |
 
 ---
 
@@ -59,11 +59,11 @@ The editor's Excel-style ribbon (toolbar redesign, all tabs and buttons, phases 
 
 | Item | Status | Notes |
 |---|---|---|
-| Excel-style ribbon toolbar | 🟡 | P0 + P1 built (🧪); see [SHEETS-RIBBON-PLAN.md](SHEETS-RIBBON-PLAN.md). |
-| Spreadsheet engine | 🔁 🧪 | Plan: Univer (Apache-2.0). Built: own engine in `formula.js`, no outside libraries, about 63 KB minified (about 18 KB over the network), lazy-loaded. 9 engine tests pass. |
+| Excel-style ribbon toolbar | 🟡 | P0 + P1 built (🧪). P2 (Home tab) partly built: fill down/right, AutoSum, clear, transpose, decimals, font sizes, insert/delete rows and columns, find/replace; engine tests pass. Formula editor: function-name autocomplete, argument hints and point-to-select references. P3–P6 ⬜. See [SHEETS-RIBBON-PLAN.md](SHEETS-RIBBON-PLAN.md). |
+| Spreadsheet engine | 🔁 🧪 | Plan: Univer (Apache-2.0). Built: own engine in `formula.js`, no outside libraries, about 63 KB minified (about 18 KB over the network), lazy-loaded. Engine tests pass (8 Dec). |
 | Excel functions | 🟡 | About 110 built (maths, stats, IF family, SUMIF(S)/COUNTIF(S), VLOOKUP, XLOOKUP, INDEX/MATCH, text, dates, PMT, FV, NPV, IRR, `EMI()`). The plan said "complete Excel functions" (Univer has 500+). Add functions as users ask for them; the `ChatMiss`-style logging idea applies here too. |
 | Recalculation | ✅ | Only dependent cells are recalculated. 20,000 formulas take about 100 ms on first load. |
-| Cross-tab references (`=Budget!B4`, `'My tab'!A1:B2`) | 🧪 | Free users can't reach this because they only have one tab. |
+| Cross-tab references (`=Budget!B4`, `'My tab'!A1:B2`) | ✅ | Engine test passes, including references that follow row/column inserts on other tabs. Free users can't reach this because they only have one tab. |
 | 3-D ranges (`SUM(Jan:Dec!C10)`) | ⬜ | Was in the plan's examples |
 | Array formulas, named ranges | ⬜ | |
 | Formats: ₹, $, %, 1,000, date, bold | 🧪 | |
@@ -133,7 +133,7 @@ The editor's Excel-style ribbon (toolbar redesign, all tabs and buttons, phases 
 | Item | Status | Notes |
 |---|---|---|
 | Browser gate: "New workbook", "＋ tab" and "Duplicate" open the paywall | 🧪 | Lock icon on the Pro actions |
-| Server gate: `records_push` returns `402 {upgrade: "sheets_pro"}` when a free user creates a 2nd `sheetbook` or `sheettab` | 🧪 | Verified in the code; Django tests written but not run |
+| Server gate: `records_push` returns `402 {upgrade: "sheets_pro"}` when a free user creates a 2nd `sheetbook` or `sheettab` | ✅ | Django tests `test_free_tier_one_book_one_tab` and `test_pro_unlimited` pass (8 Dec) |
 | Refund or revoke: nothing deleted; extras become read-only; the user picks which workbook stays editable | 🟡 | A refund expires the entitlement and never deletes data. The read-only behaviour and the "pick one" step in the UI need checking. |
 | Paywall modal ("Need another workbook?" / "Need another tab?" / "Sheets Pro") | 🧪 | Shows the local price; a "Paying from outside India?" switch; a mobile number field for Cashfree. Signed-out users are asked to create a free account first. |
 | Paywall shown only on a paid action, never on a timer | ✅ | By design |
@@ -146,12 +146,12 @@ The editor's Excel-style ribbon (toolbar redesign, all tabs and buttons, phases 
 | `Entitlement` (sku `sheets_pro`, `expires_at=None` = lifetime) | 🧪 | `core/models.py` |
 | `PaymentOrder` (created / paid / failed / refunded), `PaymentEvent` (unique per provider and event) | 🧪 | Migration `0014_siteconfig_payments` |
 | Cashfree checkout on `/pay/cashfree/<order>` with its own CSP | 🧪 | Server sets the amount (default ₹499, from Admin) |
-| Cashfree webhooks (HMAC): success, failed, refund | 🧪 | |
+| Cashfree webhooks (HMAC): success, failed, refund | 🧪 | `test_cashfree_paid_and_refund` passes against a simulated webhook. Still needs a sandbox run. |
 | Dodo hosted checkout for the "Sheets Pro" product at $9.99 | 🧪 | |
-| Dodo webhooks (Standard Webhooks): `payment.succeeded`, `payment.failed`, `refund.succeeded` | 🧪 | |
+| Dodo webhooks (Standard Webhooks): `payment.succeeded`, `payment.failed`, `refund.succeeded` | 🧪 | `test_dodo_standard_webhook` passes against a simulated webhook. Still needs a sandbox run. |
 | `/pay/return` asks the provider directly, then polls `/api/pay/status` | 🧪 | Unlocks even if the webhook is late |
 | Idempotent webhooks | 🧪 | |
-| Keys encrypted in `SiteConfig`, key derived from `DJANGO_SECRET_KEY` | 🧪 | Re-enter the keys if the secret is rotated |
+| Keys encrypted in `SiteConfig`, key derived from `DJANGO_SECRET_KEY` | ✅ | `test_secrets_are_encrypted_and_masked` passes. Re-enter the keys if the secret is rotated. |
 | Admin page: version switch, prices, masked keys, webhook URLs, grant/revoke Pro by email, latest 30 orders | 🧪 | Not yet clicked through |
 | Rail chosen by time zone (India → ₹), with a manual switch | 🧪 | |
 | Sandbox purchase and refund on both rails | ⬜ | Release checklist step 4 |
