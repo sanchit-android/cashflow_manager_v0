@@ -665,6 +665,9 @@ const PHONE_TABS = [["month", "Home", '<path d="M4 11l8-7 8 7v9H4z"/><path d="M1
 function syncTabIndicator(nav) {
   if (!nav || nav.hidden) return;
   const b = nav.querySelector(":scope > button.on, :scope > .tab-dd > .dd-btn.on");
+  // No tab of this bar is current (e.g. Sheets on phones, which isn't in the bottom bar): hide the pill
+  // instead of leaving it on the last tab it was under.
+  nav.classList.toggle("no-current", !b);
   if (!b || !b.offsetWidth) return;
   // Measure against the nav itself: the Admin summary sits inside a positioned <details>, so its offsetLeft would be ~0.
   const nr = nav.getBoundingClientRect(), br = b.getBoundingClientRect();

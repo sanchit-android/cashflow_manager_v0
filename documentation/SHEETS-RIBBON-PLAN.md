@@ -334,6 +334,7 @@ Charts, PivotTables, Consolidate, Split Window, Page Break Preview, Version hist
 | 4 Dec 2026 | P2: insert/delete rows and columns with reference updates; Find / Replace / Go To. |
 | 4 Dec 2026 | Layout: editor uses the full window width and fits the window height (`fitEditor`); column/row headers and frozen panes are CSS sticky (no jitter on scroll). Fixed cell formats breaking the cell width. |
 | 4 Dec 2026 | Ribbon fits the width: `fit()` steps through compact levels c1–c4 (tighter spacing → big-button labels hidden → small-button labels hidden → smaller icons) until the active tab fits; labels stay as tooltips. |
+| 8 Dec 2026 | Ribbon fit, last step: if c4 still doesn't fit (the Home tab at 1440 px with the Assistant open did not), groups fold from the right into one icon ▾ button each (`.rb-group.fold`), which opens the group's own controls in a popup (`.rb-gpop`). After folding, labels come back while the tab still fits. Plain commands close the popup; menus and palettes opened from inside it work. Browser-checked from 1920 to 820 px. |
 
 ## Grid feel (Excel parity)
 

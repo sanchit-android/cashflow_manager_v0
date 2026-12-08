@@ -442,13 +442,17 @@ export function mountRibbon(host, { actions = {}, quick = "", onTab } = {}) {
     </div>
     <div class="rb-body">${RIBBON.map((t) => `<div class="rb-panel" role="tabpanel" data-panel="${t.id}" hidden>${t.groups.map((g) => {
       const en = groupEnabled(g);
-      return `<div class="rb-group${en ? "" : " off"}"${en ? "" : ` title="${esc(soon(g.label))}"`}><div class="rb-items">${groupBody(g)}</div><div class="rb-cap">${esc(g.label)}</div></div>`;
+      const first = g.items.find((it) => it.icon || it.iconText);
+      const gIcon = first ? (first.iconText ? S(T(esc(first.iconText), 14)) : ICONS[first.icon] || fallbackIcon(first.label)) : fallbackIcon(g.label);
+      const gBtn = `<button type="button" class="rb-btn rb-lg rb-gbtn" aria-haspopup="true" aria-expanded="false" title="${esc(g.label)}" aria-label="${esc(g.label)}"${en ? "" : " disabled"}>${gIcon}<span class="rb-label">${esc(g.label)}<span class="rb-caret" aria-hidden="true">▾</span></span></button>`;
+      return `<div class="rb-group${en ? "" : " off"}"${en ? "" : ` title="${esc(soon(g.label))}"`}>${gBtn}<div class="rb-items">${groupBody(g)}</div><div class="rb-cap">${esc(g.label)}</div></div>`;
     }).join("")}</div>`).join("")}</div>`;
 
   const items = new Map();
   RIBBON.forEach((t) => t.groups.forEach((g) => g.items.forEach((it) => it.id && items.set(it.id, it))));
 
   const show = (id, track) => {
+    closeGroup();
     active = id; lsSet(LS_TAB, id);
     host.querySelectorAll(".rb-tab").forEach((b) => { const s = b.dataset.tab === id; b.classList.toggle("on", s); b.setAttribute("aria-selected", s); });
     host.querySelectorAll(".rb-panel").forEach((p) => (p.hidden = p.dataset.panel !== id));
@@ -457,14 +461,53 @@ export function mountRibbon(host, { actions = {}, quick = "", onTab } = {}) {
   };
   // Like Excel, shrink the ribbon step by step until the active tab fits the width (no sideways scrolling):
   // c1 tighter spacing · c2 big buttons lose their labels · c3 small buttons lose their labels · c4 smaller icons.
-  // Labels stay as tooltips and aria-labels.
+  // Labels stay as tooltips and aria-labels. If even c4 is too wide, fold whole groups into one
+  // "Group ▾" button each, rightmost first; the button opens the group's controls in a popup.
   const FIT = ["c1", "c2", "c3", "c4"];
   function fit() {
     const body = host.querySelector(".rb-body"), panel = host.querySelector(`.rb-panel[data-panel="${active}"]`);
     if (!body || !panel || minimized || !body.clientWidth) return;
+    closeGroup();
     host.classList.remove(...FIT);
-    for (const c of FIT) { if (panel.scrollWidth <= body.clientWidth) break; host.classList.add(c); }
+    host.querySelectorAll(".rb-group.fold").forEach((g) => g.classList.remove("fold"));
+    const fits = () => panel.scrollWidth <= body.clientWidth;
+    for (const c of FIT) { if (fits()) break; host.classList.add(c); }
+    const groups = [...panel.querySelectorAll(".rb-group")];
+    for (let i = groups.length - 1; i >= 0 && !fits(); i--) groups[i].classList.add("fold");
+    // Folding frees room: give labels and spacing back while the tab still fits.
+    if (groups.some((g) => g.classList.contains("fold"))) {
+      for (const c of [...FIT].reverse()) { host.classList.remove(c); if (!fits()) { host.classList.add(c); break; } }
+    }
   }
+  // A folded group's popup: its own .rb-items element moves into the popup (so every handler bound
+  // above keeps working) and moves back when the popup closes.
+  let gpop = null, gHome = null, gBtnOpen = null;
+  function closeGroup() {
+    if (!gpop) return;
+    const itemsEl = gpop.firstElementChild;
+    if (itemsEl && gHome) gHome.insertBefore(itemsEl, gHome.querySelector(".rb-cap"));
+    gpop.remove(); gpop = null; gHome = null;
+    if (gBtnOpen) gBtnOpen.setAttribute("aria-expanded", "false");
+    gBtnOpen = null;
+  }
+  const openGroup = (btn) => {
+    const g = btn.closest(".rb-group"), was = gBtnOpen === btn;
+    closePop(); closeGroup();
+    if (was) return;
+    gpop = document.createElement("div");
+    gpop.className = "sh-menu rb-pop rb-gpop"; gpop.setAttribute("role", "group"); gpop.setAttribute("aria-label", btn.getAttribute("aria-label"));
+    gpop.appendChild(g.querySelector(".rb-items"));
+    document.body.appendChild(gpop);
+    gHome = g; gBtnOpen = btn; btn.setAttribute("aria-expanded", "true");
+    const r = btn.getBoundingClientRect(), w = gpop.offsetWidth;
+    Object.assign(gpop.style, { position: "fixed", top: r.bottom + 4 + "px", left: Math.max(8, Math.min(r.left, innerWidth - w - 8)) + "px", right: "auto" });
+    // A plain command inside closes the popup, as in Excel; buttons with their own menu keep it open.
+    gpop.addEventListener("click", (e) => { const b = e.target.closest(".rb-btn"); if (b && !b.hasAttribute("aria-haspopup")) closeGroup(); });
+    gpop.addEventListener("change", () => closeGroup());
+    gpop.onkeydown = (e) => { if (e.key === "Escape" && !pop) { const b = gBtnOpen; closeGroup(); b && b.focus(); } };
+    const f = gpop.querySelector("button:not([disabled]), select:not([disabled])"); if (f) f.focus();
+  };
+  host.querySelectorAll(".rb-gbtn:not([disabled])").forEach((b) => (b.onclick = () => openGroup(b)));
   const ro = typeof ResizeObserver !== "undefined" ? new ResizeObserver(() => fit()) : null;
   ro && ro.observe(host);
   const setMin = (v) => {
@@ -485,7 +528,10 @@ export function mountRibbon(host, { actions = {}, quick = "", onTab } = {}) {
   // Popup menus are appended to <body> so the horizontally scrolling ribbon never clips them.
   let pop = null;
   const closePop = () => { if (pop) { pop.remove(); pop = null; } };
-  const outside = (e) => { if (pop && !pop.contains(e.target) && !e.target.closest(".rb-btn[aria-haspopup]")) closePop(); };
+  const outside = (e) => {
+    if (pop && !pop.contains(e.target) && !e.target.closest(".rb-btn[aria-haspopup]")) closePop();
+    if (gpop && !gpop.contains(e.target) && !(pop && pop.contains(e.target)) && !e.target.closest(".rb-gbtn")) closeGroup();
+  };
   document.addEventListener("pointerdown", outside);
   const openMenu = (btn, it) => {
     if (pop && pop.dataset.for === it.id) return closePop();
@@ -497,9 +543,9 @@ export function mountRibbon(host, { actions = {}, quick = "", onTab } = {}) {
     document.body.appendChild(pop);
     const r = btn.getBoundingClientRect(), w = pop.offsetWidth;
     Object.assign(pop.style, { position: "fixed", top: r.bottom + 4 + "px", left: Math.max(8, Math.min(r.left, innerWidth - w - 8)) + "px", right: "auto" });
-    pop.querySelectorAll("[data-mid]:not([disabled])").forEach((b) => (b.onclick = () => { closePop(); actions[b.dataset.mid](); }));
+    pop.querySelectorAll("[data-mid]:not([disabled])").forEach((b) => (b.onclick = () => { closePop(); closeGroup(); actions[b.dataset.mid](); }));
     const pick = pop.querySelector("input[type=color]");
-    if (pick) pick.onchange = () => { closePop(); const f = actions[it.id + ".custom"]; f && f(pick.value.toUpperCase()); };
+    if (pick) pick.onchange = () => { closePop(); closeGroup(); const f = actions[it.id + ".custom"]; f && f(pick.value.toUpperCase()); };
     if (it.palette) { // arrow keys walk the swatch grid
       const cells = [...pop.querySelectorAll(".rb-pal-grid [data-mid]")];
       pop.addEventListener("keydown", (e) => {
@@ -521,13 +567,13 @@ export function mountRibbon(host, { actions = {}, quick = "", onTab } = {}) {
       + (on(pre + ".custom") ? `<label class="rb-pal-more"><input type="color" value="${/^#[0-9A-F]{6}$/.test(curV) ? curV.toLowerCase() : "#4472c4"}"> More colours…</label>` : "")
       + (curV ? `<p class="rb-pal-cur muted small">This cell: <span class="rb-sw" style="background:${curV}"></span>${esc(curV)}</p>` : "");
   };
-  host.querySelectorAll(".rb-btn:not([disabled])").forEach((b) => (b.onclick = () => {
+  host.querySelectorAll(".rb-btn:not([disabled]):not(.rb-gbtn)").forEach((b) => (b.onclick = () => {
     const it = items.get(b.dataset.id);
     if (menuOf(it)) openMenu(b, it); else { closePop(); actions[it.id](); }
   }));
   host.querySelectorAll("select.rb-select:not([disabled])").forEach((s) => (s.onchange = () => actions[s.dataset.id](s.value)));
   host.querySelectorAll(".rb-check input:not([disabled])").forEach((c) => (c.onchange = () => actions[c.dataset.id](c.checked)));
-  host.addEventListener("scroll", closePop, true);
+  host.addEventListener("scroll", () => { closePop(); closeGroup(); }, true);
 
   show(active, false); setMin(minimized);
 
@@ -535,21 +581,22 @@ export function mountRibbon(host, { actions = {}, quick = "", onTab } = {}) {
     /** Light up toggles and selects for the active cell: { b, i, u, x, s, f, fs, al }. */
     setState(st = {}) {
       st0 = st;
+      const all = (sel) => [...host.querySelectorAll(sel), ...(gpop ? gpop.querySelectorAll(sel) : [])];
       items.forEach((it) => {
-        if (it.palette) host.querySelectorAll(`.rb-btn[data-id="${it.id}"]`).forEach((el) => {
+        if (it.palette) all(`.rb-btn[data-id="${it.id}"]`).forEach((el) => {
           const v = st[it.palette.key];
           if (v) el.style.setProperty("--cbar", v); else el.style.removeProperty("--cbar");
           el.title = v ? `${it.label}: ${String(v).toUpperCase()}` : `${it.label}: ${it.palette.none}`;
         });
         if (!it.state) return;
-        host.querySelectorAll(`[data-id="${it.id}"]`).forEach((el) => {
+        all(`[data-id="${it.id}"]`).forEach((el) => {
           if (el.tagName === "SELECT") el.value = st[it.state] || "";
           else { const v = it.stateVal ? st[it.state] === it.stateVal : !!st[it.state]; el.classList.toggle("on", v); el.setAttribute("aria-pressed", v); }
         });
       });
     },
-    setCheck(id, v) { host.querySelectorAll(`input[data-id="${id}"]`).forEach((c) => (c.checked = !!v)); },
+    setCheck(id, v) { [...host.querySelectorAll(`input[data-id="${id}"]`), ...(gpop ? gpop.querySelectorAll(`input[data-id="${id}"]`) : [])].forEach((c) => (c.checked = !!v)); },
     fit,
-    destroy() { ro && ro.disconnect(); closePop(); document.removeEventListener("keydown", onKey); document.removeEventListener("pointerdown", outside); },
+    destroy() { ro && ro.disconnect(); closePop(); closeGroup(); document.removeEventListener("keydown", onKey); document.removeEventListener("pointerdown", outside); },
   };
 }

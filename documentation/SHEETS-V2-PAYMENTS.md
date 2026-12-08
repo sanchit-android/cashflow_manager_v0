@@ -1,10 +1,10 @@
 # Sheets, payments and the v2 design: full plan and status
 
-Last updated: 8 Dec 2026. Branch: `main` in `cashflow_manager_v0`, all work committed (latest `4c17112`).
+Last updated: 8 Dec 2026 (browser check). Branch: `main` in `cashflow_manager_v0`, all work committed (latest `4c17112`).
 
 This is the single tracker for everything planned for **Sheets**, **payments** and the **v2 "calm money" design**: what was planned, what's built, and what's left. It replaces the earlier copy of `DEV-STATUS.md` that was in this file.
 
-On 4 Dec the statuses below were checked against the code: `static/js/sheets/*`, `core/views.py`, `core/models.py` and `core/payments.py`. On 8 Dec the automated tests were run, and all of them pass: `npm test` 108/108, `python manage.py test core` 36/36. Rows covered by those tests are now ✅. Browser checks have **not** been done yet, so anything that needs a person clicking through it stays 🧪.
+On 4 Dec the statuses below were checked against the code: `static/js/sheets/*`, `core/views.py`, `core/models.py` and `core/payments.py`. On 8 Dec the automated tests were run, and all of them pass: `npm test` 108/108, `python manage.py test core` 36/36. Rows covered by those tests are now ✅. Also on 8 Dec, `/appv2` was browser-checked in headless Chromium at 1440×900 and 390×844. Rows that check confirmed are now ✅; see §1.1 for what was found and fixed. Anything it didn't reach stays 🧪.
 
 **Status key**
 | Mark | Meaning |
@@ -39,7 +39,7 @@ On 4 Dec the statuses below were checked against the code: `static/js/sheets/*`,
 | # | Step | Status |
 |---|---|---|
 | 1 | `npm run build`, `python manage.py migrate`, `python manage.py test core`, `npm test` | 🟡 8 Dec: build OK; `npm test` 108/108 pass; `test core` 36/36 pass (migrations 0012–0014 apply cleanly in the test DB). Local `migrate` done (0012–0014 applied 8 Dec). Still to do: `migrate` on production. Running locally needs `DJANGO_DEBUG=1`, because settings refuse the dev secret key otherwise. |
-| 2 | Browser check of `/appv2` at 1440×900 and 390×844 (Home, Notebook, Review, Sheets), compared against the wireframes in §8 | ⬜ |
+| 2 | Browser check of `/appv2` at 1440×900 and 390×844 (Home, Notebook, Review, Sheets), compared against the wireframes in §8 | 🟡 Headless pass done 8 Dec (§1.1); 2 bugs found and fixed. Still to check: the signed-in paywall (price, phone field, India switch), the "🔒 End-to-end encrypted" chip, Freeze/Sort/Filter by hand, and a real phone. |
 | 3 | Enter Cashfree and Dodo **test** keys in Admin → Payments & version. Add both webhook URLs. | ⬜ |
 | 4 | Sandbox: buy once with each provider, then refund once with each. Confirm the unlock, then read-only after the refund. | ⬜ |
 | 5 | Call the API directly with a free account and confirm a 2nd workbook or tab returns `402` | ⬜ |
@@ -48,6 +48,28 @@ On 4 Dec the statuses below were checked against the code: `static/js/sheets/*`,
 | 8 | Add the Nunito and Caveat `.woff2` files to `static/fonts/` and uncomment the `@font-face` rules at the end of `static/css/appv2.css` | ⬜ (8 Dec: `static/fonts/` doesn't exist yet) |
 | 9 | Switch both providers to `live`, then switch users to v2 | ⬜ |
 | 10 | Commit the working tree | ✅ Done; everything up to `4c17112` is on `main` |
+
+### 1.1 Browser check, 8 Dec
+
+Headless Chromium against the local dev server, in demo mode (sample data, Pro) and signed-out mode (`?local=1`, free plan). No JS errors, no failed requests and no sideways scrolling on any screen, at either size.
+
+**Fixed**
+1. **The ribbon was cut off on desktop.** At 1440 px with the Assistant panel open, the Home tab still needed 1,072 px of a 1,023 px space after all four shrink steps (c1–c4), so the Editing group ran past the edge behind a thin scrollbar. `fit()` in `ribbon.js` now has a last step, as in Excel: groups that still don't fit fold into a single icon ▾ button, rightmost first, and the button opens that group's controls in a popup. Once groups are folded, labels come back if there's room. Checked: everything fits from 1920 down to 820 px; commands and menus work from inside the popup; Escape and clicking outside close it. At 390 px it still scrolls a little even with every group folded.
+2. **The phone bottom bar highlighted Home while on Sheets.** Sheets isn't in the phone bar, so no tab was active and `syncTabIndicator` left the highlight where it was. The bar now gets a `no-current` class that hides the highlight.
+
+**Confirmed working**
+- Feeling step: max 3 picks; the button reads "Continue with N picked"; "Skip for now" is there.
+- Free gate in the browser: "＋ tab" and a second workbook both open the paywall; Escape closes it. The signed-out copy asks the user to create an account and promises nothing unbuilt.
+- Sheets home: the "Free plan · 1 workbook · 1 tab" chip and the "1 tab · just now" line on workbook cards; the founding strip no longer mentions history or sharing.
+- Editor: "Saved in this browser ✓", masked secret cells, formulas calculate, locked ＋ on the tab bar.
+- Notebook and Review are close to D2/D3: handwritten day headings with day totals, the full set of Review cards.
+
+**Gaps against the wireframes (not fixed)**
+- Desktop pages scroll at 1440×900: Home is 1,375 px tall in the demo (the demo bar takes about 100 px of that) and Review is 1,140 px. The wireframe wants Home to fit.
+- Top bar: no "Ask, log or go… ⌘K" box and no avatar.
+- Feeling cards: no icons; the order and tints differ from §8.1 (sage and lavender instead of butter, sky and sun).
+- Phone: the logo is cut to "PlannedOut.i"; on Home the "Coming up" label sits at the end of the Handled pill row instead of on its own line; in the editor the ribbon fills most of the screen and about 6 rows show.
+- The "Family emergency file" template has no sample amounts (every value and the total show ₹0), and the "Filled with sample rows you can clear" subtitle is missing.
 
 ---
 
@@ -59,7 +81,7 @@ The editor's Excel-style ribbon (toolbar redesign, all tabs and buttons, phases 
 
 | Item | Status | Notes |
 |---|---|---|
-| Excel-style ribbon toolbar | 🟡 | P0 + P1 built (🧪). P2 (Home tab) partly built: fill down/right, AutoSum, clear, transpose, decimals, font sizes, insert/delete rows and columns, find/replace; engine tests pass. Formula editor: function-name autocomplete, argument hints and point-to-select references. P3–P6 ⬜. See [SHEETS-RIBBON-PLAN.md](SHEETS-RIBBON-PLAN.md). |
+| Excel-style ribbon toolbar | 🟡 | P0 + P1 built (🧪). P2 (Home tab) partly built: fill down/right, AutoSum, clear, transpose, decimals, font sizes, insert/delete rows and columns, find/replace; engine tests pass. Formula editor: function-name autocomplete, argument hints and point-to-select references. Fit-to-width: four shrink steps, then groups fold into icon ▾ buttons with a popup (added 8 Dec, browser-checked). P3–P6 ⬜. See [SHEETS-RIBBON-PLAN.md](SHEETS-RIBBON-PLAN.md). |
 | Spreadsheet engine | 🔁 🧪 | Plan: Univer (Apache-2.0). Built: own engine in `formula.js`, no outside libraries, about 63 KB minified (about 18 KB over the network), lazy-loaded. Engine tests pass (8 Dec). |
 | Excel functions | 🟡 | About 110 built (maths, stats, IF family, SUMIF(S)/COUNTIF(S), VLOOKUP, XLOOKUP, INDEX/MATCH, text, dates, PMT, FV, NPV, IRR, `EMI()`). The plan said "complete Excel functions" (Univer has 500+). Add functions as users ask for them; the `ChatMiss`-style logging idea applies here too. |
 | Recalculation | ✅ | Only dependent cells are recalculated. 20,000 formulas take about 100 ms on first load. |
@@ -78,7 +100,7 @@ The editor's Excel-style ribbon (toolbar redesign, all tabs and buttons, phases 
 | Workbooks: create, open, rename | 🧪 | |
 | Tabs: add, rename, duplicate, reorder, delete | 🧪 | |
 | Tabs: hide, colour | ⬜ | Part of the plan's "everything you do in Excel" |
-| Mobile editing | 🟡 | Works, but cramped. Planned: a "best on desktop / landscape" hint. ⬜ |
+| Mobile editing | 🟡 | Works, but cramped: at 390 px the ribbon fills most of the screen and about 6 rows show (8 Dec check). Planned: a "best on desktop / landscape" hint ⬜, and perhaps starting the ribbon collapsed on phones. |
 
 ### 2.2 Sheets: storage and sync
 | Item | Status | Notes |
@@ -132,10 +154,10 @@ The editor's Excel-style ribbon (toolbar redesign, all tabs and buttons, phases 
 ### 2.6 Free vs paid enforcement
 | Item | Status | Notes |
 |---|---|---|
-| Browser gate: "New workbook", "＋ tab" and "Duplicate" open the paywall | 🧪 | Lock icon on the Pro actions |
+| Browser gate: "New workbook", "＋ tab" and "Duplicate" open the paywall | ✅ | Lock icon on the Pro actions. "＋ tab" and a second workbook checked in the browser on 8 Dec; "Duplicate" not clicked. |
 | Server gate: `records_push` returns `402 {upgrade: "sheets_pro"}` when a free user creates a 2nd `sheetbook` or `sheettab` | ✅ | Django tests `test_free_tier_one_book_one_tab` and `test_pro_unlimited` pass (8 Dec) |
 | Refund or revoke: nothing deleted; extras become read-only; the user picks which workbook stays editable | 🟡 | A refund expires the entitlement and never deletes data. The read-only behaviour and the "pick one" step in the UI need checking. |
-| Paywall modal ("Need another workbook?" / "Need another tab?" / "Sheets Pro") | 🧪 | Shows the local price; a "Paying from outside India?" switch; a mobile number field for Cashfree. Signed-out users are asked to create a free account first. |
+| Paywall modal ("Need another workbook?" / "Need another tab?" / "Sheets Pro") | 🧪 | Shows the local price; a "Paying from outside India?" switch; a mobile number field for Cashfree. Signed-out users are asked to create a free account first. 8 Dec: the signed-out version was checked in the browser; the signed-in version (price, switch, phone field) still needs checking. |
 | Paywall shown only on a paid action, never on a timer | ✅ | By design |
 | Founding-member strip on the Sheets home | 🧪 | |
 | Founding-member price rule ("goes up after the first 1,000") | ⬜ | Copy and counter not built |
@@ -170,14 +192,14 @@ The editor's Excel-style ribbon (toolbar redesign, all tabs and buttons, phases 
 |---|---|---|
 | `/appv2` route, `data-ui="v2"`, `appv2.css` | 🧪 | |
 | Admin version switch (v1 or v2 for users; admins see both) | 🧪 | Public links, `/login/`, `/demo/`, Google sign-in and the Cashfree return page all follow it |
-| Top bar: pill tabs Home · Notebook · Review · Plan · Sheets, period switcher | 🧪 | Wireframe also has "Ask, log or go… ⌘K" and an avatar in the bar; check |
-| Phone 1: feeling step | 🟡 | The one-time "how should money feel?" step exists; match the wireframe's 5 cards and "Continue with N picked" |
-| Phone 2: Home | 🟡 | Needs the browser check against §8.2 |
+| Top bar: pill tabs Home · Notebook · Review · Plan · Sheets, period switcher | 🟡 | Tabs and period switcher ✅ (8 Dec). Missing the wireframe's "Ask, log or go… ⌘K" box and avatar. |
+| Phone 1: feeling step | 🟡 | Max 3 picks and "Continue with N picked" work (8 Dec). Still differs: no icons, and the card order and tints don't match §8.1. |
+| Phone 2: Home | 🟡 | Checked 8 Dec. The hero card, Handled and Coming up are there. Issues: the logo is cut to "PlannedOut.i", and the "Coming up" label wraps onto the end of the Handled pill row. The bottom bar is Home · Notebook · Add · Review · Plan (no Sheets); its highlight on Sheets was fixed. |
 | Phone 3: shareable year card | ⬜ | |
-| D1 Home | 🟡 | Built. The wireframe README says it doesn't match yet; browser check needed |
-| D2 Notebook | 🟡 | Same as D1 |
+| D1 Home | 🟡 | Checked 8 Dec: close to the wireframe (hero, Close the cycle, Handled/Coming up, short notebook, Assistant column). The page scrolls at 1440×900 (1,375 px in the demo); there's no ⌘K box or avatar. |
+| D2 Notebook | 🟡 | Checked 8 Dec: period segment, filters, search, "＋ New", day headings with totals, checkboxes. The bulk bar and footer strip weren't exercised. |
 | D3 Review | 🟡 | No "＋ Add card" or "Edit board" yet ("More analysis" opens the v1 review instead) |
-| D4 Sheets home | 🟡 | Built. Differences: no "Free plan · 1 workbook · 1 tab" chip; the founding strip copy promises history and sharing, which aren't built |
+| D4 Sheets home | 🟡 | Checked 8 Dec. The plan chip and workbook meta line are built, and the strip no longer promises history or sharing. Left: the template subtitle, a price in the strip, sample amounts in the Family emergency file template, folder import. |
 | D5 Sheets editor | 🟡 | Missing History and Share (both ⏸). Italic, Sort, Freeze, Filter and the encrypted chip were added on 4 Dec (🧪). The paywall copy is close. |
 | Plan, Settings, Accounts, Import screens | 🟡 | v1 layouts in v2 colours. No wireframes yet |
 | Billing a card from v2 | 🟡 | Uses a browser prompt; should be an inline form |
@@ -338,9 +360,9 @@ The source of truth is the editable canvas, https://claude.ai/artifact/RkGhQ3UEV
 └──────────────────────────────┘
 ```
 - [ ] Five cards with these titles, subtitles, icons and tints
-- [ ] Maximum of 3 picks; the button reads "Continue" or "Continue with N picked"
+- [x] Maximum of 3 picks; the button reads "Continue" or "Continue with N picked" (checked 8 Dec)
 - [ ] Picks seed the Home pins and the Review board
-- [ ] Shown once, and skippable
+- [x] Skippable ("Skip for now"); "shown once" not re-checked
 
 ### 8.2 Phone 2: Home (`Home.dc.html`) — status 🟡
 ```
@@ -449,7 +471,7 @@ The source of truth is the editable canvas, https://claude.ai/artifact/RkGhQ3UEV
 - [ ] Handled and Coming up pill rows
 - [ ] Short notebook with account chips and "Open full notebook →"; entry row at the bottom with the hint "Enter to save · Tab for columns"
 - [ ] Assistant column: idle line, 3 suggestion chips, Recent with Undo, one pinned card, input, "Runs on your device"
-- [ ] The page itself never scrolls at 1440×900
+- [ ] The page itself never scrolls at 1440×900 (8 Dec: Home is 1,375 px tall in the demo)
 
 ### 8.5 D2: Notebook (`DeskLedger.dc.html`) — status 🟡
 ```
@@ -560,10 +582,11 @@ The source of truth is the editable canvas, https://claude.ai/artifact/RkGhQ3UEV
 - [x] Drop zone and file picker, with the free/Pro line
 - [x] 6 template cards with tints
 - [x] Founding-member strip with "See Pro"
-- [ ] "Free plan · 1 workbook · 1 tab" chip in the header
-- [ ] "1 tab · edited 2 hours ago · Saved ✓" meta line on each workbook card
-- [ ] "Filled with sample rows you can clear" subtitle
-- [ ] Strip copy: drop "90-day history, family sharing" until they're built (§4.3); add the price
+- [x] "Free plan · 1 workbook · 1 tab" chip in the header
+- [x] "1 tab · edited 2 hours ago" meta line on each workbook card (shows "1 tab · just now"; no "Saved ✓")
+- [ ] "Filled with sample rows you can clear" subtitle (also: the Family emergency file template has no sample amounts)
+- [x] Strip copy: "90-day history, family sharing" dropped
+- [ ] Strip copy: add the price
 - [ ] Folder import for Pro (§2.5)
 
 ### 8.8 D5: Sheets editor with the paywall (`DeskSheetsEditor.dc.html`) — status 🟡

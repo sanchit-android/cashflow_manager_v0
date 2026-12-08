@@ -101,6 +101,12 @@ body:has(.sh-ed) .app-foot { display: none; }
 .rb.c4 .rb-lg svg { width: 22px; height: 22px; }
 .rb.c4 .rb-cap { font-size: 10px; }
 .rb-pop { z-index: 60; }
+/* Last fit step: a group that still doesn't fit folds into one button that opens its controls in a popup */
+.rb-gbtn { display: none; }
+.rb-group.fold .rb-items { display: none; }
+.rb-group.fold .rb-gbtn { display: inline-flex; }
+.rb-gpop { padding: 6px; min-width: 0; }
+.rb-gpop .rb-items { display: flex; }
 .rb-pop button[disabled] { opacity: .45; cursor: not-allowed; }
 /* Colour palettes (fill / font colour) */
 .rb-btn[aria-haspopup] { position: relative; }

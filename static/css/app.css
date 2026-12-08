@@ -53,6 +53,7 @@ nav.tabs { display: flex; align-items: center; gap: 4px; flex-wrap: nowrap; posi
 nav.tabs::-webkit-scrollbar { display: none; }
 nav.tabs::before { content: ""; position: absolute; left: 0; top: 0; width: var(--tab-w, 0px); height: var(--tab-h, 0px); transform: translate3d(var(--tab-x, 0px), var(--tab-y, 0px), 0); background: var(--surface-2); border-radius: var(--radius); z-index: 0; pointer-events: none; opacity: 0; }
 nav.tabs.ready::before { opacity: 1; transition: transform .26s cubic-bezier(.2, .8, .2, 1), width .26s cubic-bezier(.2, .8, .2, 1), height .26s cubic-bezier(.2, .8, .2, 1), background-color .15s; }
+nav.tabs.no-current::before { opacity: 0; }
 nav.tabs button { border: 0; background: transparent; padding: 6px 10px; border-radius: var(--radius); color: var(--muted); position: relative; z-index: 1; flex: none; white-space: nowrap; display: inline-flex; flex-direction: column; align-items: center; justify-content: center; transition: color .2s ease; }
 nav.tabs button::after { content: attr(data-label); font-weight: 600; height: 0; visibility: hidden; overflow: hidden; pointer-events: none; user-select: none; }
 nav.tabs button.on { background: var(--surface-2); color: var(--text); font-weight: 600; }
@@ -363,6 +364,7 @@ body.xl-resizing, body.xl-resizing * { cursor: col-resize !important; user-selec
     padding: 4px 4px calc(4px + env(safe-area-inset-bottom)); isolation: isolate; }
   #bottomnav::before { content: ""; position: absolute; left: 0; top: 0; width: var(--tab-w, 0px); height: var(--tab-h, 0px); transform: translate3d(var(--tab-x, 0px), var(--tab-y, 0px), 0); background: var(--surface-2); border-radius: var(--radius); z-index: 0; pointer-events: none; opacity: 0; }
   #bottomnav.ready::before { opacity: 1; transition: transform .26s cubic-bezier(.2, .8, .2, 1), width .26s cubic-bezier(.2, .8, .2, 1), height .26s cubic-bezier(.2, .8, .2, 1); }
+  #bottomnav.no-current::before { opacity: 0; }
   #bottomnav button { flex: 1; border: 0; background: transparent; display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 6px 0; min-height: 52px; color: var(--muted); font-size: 11px; border-radius: var(--radius); position: relative; z-index: 1; transition: color .2s ease; }
   #bottomnav button.on { color: var(--accent); font-weight: 600; }
   #bottomnav svg { width: 22px; height: 22px; }
