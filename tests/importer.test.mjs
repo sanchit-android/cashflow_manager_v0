@@ -73,17 +73,22 @@ test("existing accounts are reused by name", async () => {
 
 test("downloadable public .xlsx and .csv templates parse and import cleanly", async () => {
   const book = await readXlsx(publicXlsx());
-  assert.equal(book.sheetNames.length, 3);
-  const rows = (await book.sheet(book.sheetNames[0])).rows();
+  assert.deepEqual(book.sheetNames, ["Start here", "Transactions", "Dashboard", "Budget vs actual", "Yearly bills", "EMI tracker", "Emergency fund", "Lists"]);
+  assert.equal(I.pickDataSheet(book.sheetNames), "Transactions");
+  assert.equal(I.pickDataSheet(["Sheet1", "Sheet2"]), "Sheet1");
+  // Same filter as the Import tab: formula-only cells (the Month column) have no stored value and drop out.
+  const rows = (await book.sheet("Transactions")).rows().filter((row) => row.some((c) => c !== null));
   const m = I.guessMapping(rows[0]);
+  assert.deepEqual([m.date, m.description, m.category, m.debit, m.credit], [0, 1, 2, 3, 4]);
   const r = I.importTable(rows, m, { account_id: "main", sign: "direction_col", settings: {}, batch: "tpl" });
-  assert.equal(r.items.length, 17);
+  assert.equal(r.items.length, 55);
   assert.equal(r.report.skippedRows.length, 0);
+  assert.equal(r.items.filter((x) => x.data.direction === "in").length, 4);
 
   const csvRows = I.parseCSV(publicCsv());
   const cm = I.guessMapping(csvRows[0]);
   const cr = I.importTable(csvRows, cm, { account_id: "main", sign: "direction_col", settings: {}, batch: "csv" });
-  assert.equal(cr.items.length, 17);
+  assert.equal(cr.items.length, 55);
   assert.equal(cr.report.skippedRows.length, 0);
 });
 

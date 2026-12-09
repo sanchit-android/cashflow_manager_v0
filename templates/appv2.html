@@ -26,6 +26,11 @@
   <span id="local-bar-text"><strong>No account needed.</strong> What you enter is encrypted and kept only in this browser. Create a free account to back it up and use it on your phone. Your entries come with you.</span>
   <span class="demo-bar-actions"><a href="/login/"><button class="primary" type="button" id="local-save">Create free account →</button></a></span>
 </div>
+{% elif pending_vault %}
+<div class="demo-bar local-bar pending-bar" role="region" aria-label="Back up your entries">
+  <span id="local-bar-text"><strong>You're signed in.</strong> Entries stay on this device until you set a passphrase, which backs them up encrypted. Started on another device? Set the passphrase there to sync.</span>
+  <span class="demo-bar-actions"><button class="primary" type="button" id="protect-now">Protect &amp; back up →</button></span>
+</div>
 {% endif %}
 <div class="app-shell">
   <main class="wrap" id="root"><div class="skel" aria-busy="true"><span class="sr-only">Loading…</span><i class="s-hero"></i><div class="s-tiles"><i></i><i></i><i></i></div><i class="s-row"></i><i class="s-row"></i><i class="s-row"></i><i class="s-row short"></i></div></main>

@@ -55,5 +55,6 @@ urlpatterns = [
     path("api/admin/internal", monitor.internal),
     path("api/admin/traffic", monitor.traffic),
     path("api/admin/chat", monitor.chat_stats),
+    path("api/admin/nudges", monitor.nudges),
     path("api/chat-miss", monitor.chat_miss),
 ] + [path(f"{slug}/", views.guide, {"slug": slug}) for slug in seo.GUIDES]

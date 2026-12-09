@@ -102,18 +102,23 @@ function business(box, d) {
       metric("Weekly active", num(k.wau), `stickiness ${k.stickiness}%`),
       metric("Activated", pct(k.with_transactions, k.users), `${num(k.with_transactions)} of ${num(k.users)} have transactions`),
       metric("Week-1 retention", wk1 == null ? "—" : wk1 + "%", "latest signup week"),
-      metric("Stuck at sign-up", `<span class="${k.stalled_signups ? "bad" : ""}">${num(k.stalled_signups)}</span>`, "no vault created"))}
+      metric("Stuck at sign-up", `<span class="${k.stalled_signups ? "bad" : ""}">${num(k.stalled_signups)}</span>`, "no entries and no passphrase after a day"))}
     ${card("New and returning users", bars("b-users"), "Bars: people who used the app with their own data each day: new (signed up that day), returning, and not signed up yet (using it in their browser only). Line: sign-ups. Demo visits are not counted.")}
     ${card("Visitor funnel (people, not clicks)", (() => {
-      const FUN = [["open-local", "Opened the app without an account"], ["setup-card-shown", "Saw the setup card on Home"], ["setup-field-filled", "Typed into a setup field"],
+      const FUN = [["open-local", "Opened the app without an account"], ["setup-card-shown", "Saw the setup card on Home"], ["setup-field-filled", "Typed into a setup field"], ["setup-entry-typed", "Typed an entry in the setup card"],
         ["setup-submitted", "Clicked Show my month"], ["setup-skipped", "Skipped setup"], ["start-import", "Chose import"], ["import-abandoned", "Left the importer without importing"],
         ["import-done", "Imported a file"], ["hero-prompt-shown", "Saw \"add income to see free to spend\""], ["checklist-income", "Added income later"],
         ["checklist-hidden", "Hid the setup checklist"], ["first-entry", "Added a first entry"], ["five-entries", "Added 5+ entries"], ["setup-complete", "Finished every setup item"],
         ["nudge-shown", "Saw \"save your entries\" prompt"], ["save-click", "Clicked save / create account"], ["signed-in", "Signed in"],
+        ["vault-deferred", "Started without a passphrase (signed in)"], ["protect-prompt", "Saw \"set a passphrase\" after 5 entries"], ["protect-click", "Clicked Protect & back up"],
         ["vault-seen", "Saw the passphrase step"], ["vault-created", "Created a vault"], ["local-imported", "Moved browser entries into the account"]];
       const v = (e) => (life["funnel:" + e] || { count: 0 }).count;
       const first = v("open-local");
-      return table(["Step", "People", "Of visitors"], FUN.map(([e, l]) => [esc(l), num(v(e)), pct(v(e), first)]));
+      // Which page sent them (?from=<guide slug>) and where people left before their first entry.
+      const dyn = (prefix, label) => Object.keys(life).filter((k) => k.startsWith("funnel:" + prefix))
+        .sort((x, y) => life[y].count - life[x].count).map((k) => [esc(label + k.slice(("funnel:" + prefix).length)), num(life[k].count), pct(life[k].count, first)]);
+      return table(["Step", "People", "Of visitors"], [...FUN.map(([e, l]) => [esc(l), num(v(e)), pct(v(e), first)]),
+        ...dyn("from:", "Came from /"), ...dyn("left-before-entry:", "Left before a first entry, on: ")]);
     })(), "Each step counts once per browser, for visitors with or without an account. Steps were added on 26 Nov 2026 (setup steps renamed the same night), so earlier visits aren't included.")}
     <div class="adm-2">
       ${card("Activation funnel", table(["Step", "Users", "Of sign-ups", "Of previous step"],
@@ -123,10 +128,12 @@ function business(box, d) {
         d.cohorts.map((c) => [short(c.week), num(c.size), ...[0, 1, 2, 3].map((i) => (c.weeks[i] == null ? "" : `<span class="heat" style="--h:${c.weeks[i] / 100}">${c.weeks[i]}%</span>`))])),
         "Share of each week's new users who came back in each following week.")}
     </div>
-    ${card("Most active users", table(["Email", "Joined", "Last seen", `Days active (${d.days}d)`, "Transactions", "Months", "Vault", ""],
-      d.top_users.map((u) => [esc(u.email), short(u.joined), short(u.last_seen), num(u.days_active), num(u.transactions), num(u.months), u.vault ? "Yes" : '<span class="bad">No</span>',
+    ${card("Most active users", table(["Email", "Came from", "Joined", "Last seen", `Days active (${d.days}d)`, "Transactions", "Months", "Backed up", ""],
+      d.top_users.map((u) => [esc(u.email), `<span class="small">${esc(u.came_from || "—")}</span>`, short(u.joined), short(u.last_seen), num(u.days_active), num(u.transactions), num(u.months), u.vault ? "Yes" : '<span class="bad">No</span>',
         `<button type="button" data-internal="${esc(u.email)}" title="Leave this user out of all stats">Mark internal</button>`])),
       `Good people to ask for feedback. ${num(d.internal_users)} internal testing user(s) are left out of every number on this page; manage them under Admins.`)}
+    ${card("Reminder email", `<p>One email, sent once, to people who signed up 1–7 days ago and haven't added anything or set a passphrase. It goes out automatically after each deploy.</p>
+      <p class="row"><button type="button" id="nudge-check">Check who's due</button><button type="button" id="nudge-send">Send now</button> <span class="muted" id="nudge-out"></span></p>`)}
     ${more(`
       <div class="kpis">
         ${metric("Using it without an account", `${num(k.local_today)} / ${num(k.local_week)}`, "today / last 7 days")}
@@ -186,6 +193,15 @@ function business(box, d) {
       "Named by button id. Useful to see whether features like export, checkpoints or custom themes get used.")}
     ${card("Settings changed", table(["Screen : field", "Changes", "Users"], d.changes.filter((r) => !r.event.startsWith("savings:")).map((r) => [esc(r.event), num(r.count), num(r.users)])))}
 `)}`;
+  const nOut = box.querySelector("#nudge-out");
+  const nudge = async (method) => {
+    try {
+      const r = await api("/api/admin/nudges", { method });
+      nOut.textContent = method === "GET" ? `${r.due} due now · ${r.total_sent} sent so far` : `Sent ${r.sent} · ${r.total_sent} sent so far`;
+    } catch (e) { nOut.textContent = e.message; }
+  };
+  const nc = box.querySelector("#nudge-check"); if (nc) nc.onclick = () => nudge("GET");
+  const ns = box.querySelector("#nudge-send"); if (ns) ns.onclick = () => { if (confirm("Send the reminder email to everyone due now?")) nudge("POST"); };
   box.querySelectorAll("[data-internal]").forEach((b) => (b.onclick = async () => {
     if (!confirm(`Mark ${b.dataset.internal} as internal testing? Their usage will be left out of all stats.`)) return;
     try { await api("/api/admin/internal", { method: "POST", body: { email: b.dataset.internal, internal: true } }); viewAdmin(host, "business"); }

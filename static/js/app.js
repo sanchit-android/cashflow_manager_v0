@@ -123,13 +123,13 @@ async function start() {
       return afterUnlock();
     }
     if (store.isLocal) {
-      track("local:open");
-      funnel("open-local");
+      if (store.pendingVault) { funnel("signed-in"); funnel("vault-deferred"); track("vault:deferred"); wireProtectBar(); }
+      else { track("local:open"); funnel("open-local"); }
       await store.unlock("local");
       return afterUnlock();
     }
     funnel("signed-in");
-    if (!store.vault) return setupVault();
+    if (!store.vault) return setupVault(); // only if the server and the store disagree; store.load() normally defers it
     const remembered = await device.load(store.email);
     if (remembered) {
       try { await store.unlock(remembered); track("unlock:remembered"); return afterUnlock(); } catch { await device.forget(store.email); }
@@ -139,60 +139,82 @@ async function start() {
 }
 
 // ================= vault setup =================
+// Signed-in users start on this device first (store.pendingVault) and set the passphrase when they're ready:
+// after a few entries, from the bar, or from Settings. Their entries then move into the account automatically.
+const noAccount = () => store.isLocal && !store.pendingVault;
+const WORDS = ["mango", "monsoon", "chai", "rickshaw", "lotus", "tiger", "masala", "kite", "river", "temple", "pepper", "cricket",
+  "jasmine", "banyan", "peacock", "saffron", "harbour", "lantern", "coconut", "thunder", "parrot", "garden", "bamboo", "marble"];
+function suggestPassphrase() {
+  const r = crypto.getRandomValues(new Uint32Array(5));
+  return [0, 1, 2, 3].map((i) => WORDS[r[i] % WORDS.length]).join("-") + "-" + (10 + (r[4] % 90));
+}
 function setupVault() {
   funnel("vault-seen");
+  const n = store.ofType("transaction").length;
   html(`<div class="narrow card">
-    <h1>Lock your data with a passphrase</h1>
-    <p>Everything you enter is encrypted on this device before it's saved. The passphrase is the key. We never see it.</p>
-    <label for="p1">Vault passphrase (at least 10 characters; a short sentence works well)</label>
-    <input id="p1" type="password" autocomplete="new-password">
-    <label for="p2">Type it again</label>
-    <input id="p2" type="password" autocomplete="new-password">
-    <p><button class="primary" id="go">Create vault</button></p>
+    <h1>Protect and back up your entries</h1>
+    <p>Choose a passphrase. ${n ? `Your ${n} entr${n === 1 ? "y is" : "ies are"}` : "Everything you enter is"} encrypted with it on this device before it's saved to your account, so it's backed up and opens on your phone too. Nobody else can read it, including us.</p>
+    <label for="p1">Passphrase <span class="muted">(at least 10 characters; a short sentence works well)</span></label>
+    <div class="row"><input id="p1" type="password" autocomplete="new-password" style="flex:1;min-width:0"><button type="button" id="show" aria-pressed="false">Show</button></div>
+    <p class="small" style="margin:6px 0 0"><button type="button" class="link-btn" id="suggest">Suggest one for me</button></p>
+    <p class="row"><button class="primary" id="go">Continue</button>${store.pendingVault ? '<button type="button" class="link-btn" id="later">Not now</button>' : ""}</p>
     <p class="error" id="err" role="alert"></p></div>`);
-  $("#go").onclick = async () => {
-    const p1 = $("#p1").value, p2 = $("#p2").value;
-    if (p1.length < 10) return showError(new Error("Use at least 10 characters."));
-    if (p1 !== p2) return showError(new Error("The two passphrases don't match."));
+  const p1 = $("#p1");
+  p1.focus();
+  const reveal = (on) => { p1.type = on ? "text" : "password"; $("#show").textContent = on ? "Hide" : "Show"; $("#show").setAttribute("aria-pressed", String(on)); };
+  $("#show").onclick = () => reveal(p1.type === "password");
+  $("#suggest").onclick = () => { p1.value = suggestPassphrase(); reveal(true); track("vault:suggested"); };
+  const later = $("#later"); if (later) later.onclick = () => { track("vault:later"); afterUnlock(); };
+  const go = async () => {
+    if (p1.value.length < 10) return showError(new Error("Use at least 10 characters."));
     $("#go").disabled = true; $("#go").textContent = "Creating…";
-    try { showRecoveryKeys(await C.createVault(p1, 3)); }
-    catch (e) { showError(e); $("#go").disabled = false; $("#go").textContent = "Create vault"; }
+    try { showRecoveryKeys(await C.createVault(p1.value, 1)); }
+    catch (e) { showError(e); $("#go").disabled = false; $("#go").textContent = "Continue"; }
   };
+  $("#go").onclick = go;
+  p1.addEventListener("keydown", (e) => { if (e.key === "Enter") go(); });
 }
 
 function showRecoveryKeys(created) {
-  const keys = created.recoveryKeys;
+  const key = created.recoveryKeys[0];
   html(`<div class="narrow card">
-    <h1>Save your recovery keys</h1>
-    <p class="notice"><strong>If you forget your passphrase and lose every recovery key, your data is gone for good. We can't recover it.</strong></p>
-    <p>Each key below unlocks your data on its own. Keep them in different places: one printed at home, one in a password manager, one with someone you trust.</p>
-    <div class="keys">${keys.map((k, i) => `<div>${i + 1}. ${k}</div>`).join("")}</div>
-    <p class="row"><button id="dl">Download as text file</button><button id="pr">Print</button></p>
-    <label><input type="checkbox" id="ack" style="width:auto"> I've saved my recovery keys and understand they can't be recovered</label>
-    <p class="muted small">You can view, add or replace recovery keys later in Settings while unlocked.</p>
-    <p><button class="primary" id="done">Finish setup</button></p>
+    <h1>Save your recovery key</h1>
+    <p>If you ever forget your passphrase, this key gets you back in. Keep it somewhere safe: a password manager, or printed at home.</p>
+    <div class="keys"><div>${key}</div></div>
+    <p class="muted small">We never see your data, so we can't reset your passphrase. Without the passphrase or this key, your entries can't be opened. You can add more recovery keys in Settings.</p>
+    <p class="row"><button class="primary" id="done">Download key and finish</button><button type="button" id="pr">Print</button><button type="button" class="link-btn" id="saved">I've saved it, finish</button></p>
     <p class="error" id="err" role="alert"></p></div>`);
-  const text = `PlannedOut recovery keys for ${store.email}\nCreated ${today()}\n\n` + keys.map((k, i) => `${i + 1}. ${k}`).join("\n") +
-    "\n\nAny one of these unlocks your data. If you lose your passphrase and all of these, your data cannot be recovered.\n";
-  $("#dl").onclick = () => {
+  const text = `PlannedOut recovery key for ${store.email}\nCreated ${today()}\n\n${key}\n\n` +
+    "This key unlocks your data if you forget your passphrase. If you lose both, your data cannot be recovered.\n";
+  const download = () => {
     track("vault:keys-downloaded");
     const a = document.createElement("a");
     a.href = URL.createObjectURL(new Blob([text], { type: "text/plain" }));
-    a.download = "cashflow-recovery-keys.txt"; a.click();
+    a.download = "plannedout-recovery-key.txt"; a.click();
   };
   $("#pr").onclick = () => { track("vault:keys-printed"); window.print(); };
-  $("#done").onclick = async () => {
-    if (!$("#ack").checked) return showError(new Error("Tick the box to confirm you've saved the keys."));
+  const finish = async (btn) => {
+    const label = btn.textContent;
     try {
-      $("#done").disabled = true; $("#done").textContent = "Saving…";
+      btn.disabled = true; btn.textContent = "Saving…";
       const r = await api("/api/vault", { method: "POST", body: created.payload });
       store.vault = r.vault;
+      const wasPending = store.pendingVault;
+      if (wasPending) { store.pendingVault = false; store.isLocal = false; S.autoMoveLocal = true; document.querySelector(".local-bar")?.remove(); }
       await device.save(store.email, created.dataKey);
       await store.unlock(created.dataKey);
       funnel("vault-created");
       afterUnlock();
-    } catch (e) { showError(e); $("#done").disabled = false; $("#done").textContent = "Finish setup"; }
+    } catch (e) { showError(e); btn.disabled = false; btn.textContent = label; }
   };
+  $("#done").onclick = () => { download(); finish($("#done")); };
+  $("#saved").onclick = () => finish($("#saved"));
+}
+
+/** The bar's button for signed-in users who haven't set a passphrase yet. */
+function wireProtectBar() {
+  const btn = document.getElementById("protect-now");
+  if (btn) btn.onclick = () => { track("vault:protect-click", 1, true); funnel("protect-click"); setupVault(); };
 }
 
 // ================= unlock =================
@@ -284,6 +306,14 @@ function updateLocalBar() {
   if (!store.isLocal) return;
   const el = document.getElementById("local-bar-text"), btn = document.getElementById("local-save");
   const n = store.ofType("transaction").length;
+  if (store.pendingVault) {
+    if (!el) return;
+    el.innerHTML = n
+      ? `<strong>${n} entr${n === 1 ? "y is" : "ies are"} only on this device.</strong> Set a passphrase to back ${n === 1 ? "it" : "them"} up to your account, still encrypted with a key only you hold. It takes a minute.`
+      : `<strong>You're signed in.</strong> Entries stay on this device until you set a passphrase, which backs them up encrypted. Started on another device? Set the passphrase there to sync.`;
+    if (n >= 5 && !S.protectPrompted) { S.protectPrompted = true; funnel("protect-prompt"); document.querySelector(".local-bar")?.classList.add("attn"); }
+    return;
+  }
   if (!el || n < 3) return;
   el.innerHTML = `<strong>You've added ${n} entries.</strong> They're only in this browser: clearing site data or switching phones loses them. Saving them to a free account takes about a minute, and they stay encrypted with a key only you hold.`;
   if (btn) btn.textContent = `Save my ${n} entries →`;
@@ -301,6 +331,15 @@ window.addEventListener("po:saved", (e) => {
     else { document.getElementById("setup")?.remove(); mountSetup(); }
   }
 });
+// Where people leave before their first entry (setup card, import, ledger…), once per browser. Registered before
+// startTracking's own visibilitychange handler, which then sends it with keepalive.
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState !== "hidden" || S.leftSent || store.isDemo || !store.isLocal || !settingsRec()) return;
+  if (store.ofType("transaction").length) return;
+  S.leftSent = true;
+  const where = document.querySelector("#setup.setup-card") && S.tab === "month" ? "setup-card" : S.tab;
+  funnel("left-before-entry:" + where);
+});
 document.addEventListener("click", (e) => {
   const a = e.target.closest(".local-bar a, .demo-head-cta a[href='/login/']");
   if (a && store.isLocal) { track("local:save-click", 1, true); funnel("save-click"); }
@@ -312,6 +351,21 @@ async function importLocalScreen() {
   if (!rows.length) { await clearLocal(); return afterUnlock(); }
   const hasSetup = !!settingsRec();
   const tx = rows.filter((r) => r.type === "transaction").length;
+  const move = async () => {
+    const items = rows.filter((r) => !(hasSetup && r.type === "settings")).map(({ id, type, period, data }) => {
+      if (hasSetup && type === "account" && data.is_default_spending) data = { ...data, is_default_spending: false, name: `${data.name || "Account"} (from browser)` };
+      return { id, type, period, data };
+    });
+    await store.save(items);
+    await clearLocal();
+    track("local:imported"); funnel("local-imported");
+  };
+  if (S.autoMoveLocal) { // they just set a passphrase for the entries they were already using
+    S.autoMoveLocal = false;
+    html(`<div class="narrow card"><h1>Backing up your entries…</h1><p class="muted">Encrypting ${rows.length} record${rows.length === 1 ? "" : "s"} with your new key.</p></div>`);
+    try { await move(); } catch (e) { html(`<div class="narrow card"><p class="error">${esc(e.message)}</p><p><button id="retry" class="primary">Try again</button></p></div>`); $("#retry").onclick = () => { S.autoMoveLocal = true; importLocalScreen(); }; return; }
+    return afterUnlock();
+  }
   html(`<div class="narrow card">
     <h1>Bring in what you entered before signing up?</h1>
     <p>This browser has <strong>${rows.length}</strong> record${rows.length === 1 ? "" : "s"} you added without an account${tx ? `, including ${tx} transaction${tx === 1 ? "" : "s"}` : ""}.
@@ -322,13 +376,7 @@ async function importLocalScreen() {
   $("#imp").onclick = async () => {
     $("#imp").disabled = true; $("#imp").textContent = "Moving…";
     try {
-      const items = rows.filter((r) => !(hasSetup && r.type === "settings")).map(({ id, type, period, data }) => {
-        if (hasSetup && type === "account" && data.is_default_spending) data = { ...data, is_default_spending: false, name: `${data.name || "Account"} (from browser)` };
-        return { id, type, period, data };
-      });
-      await store.save(items);
-      await clearLocal();
-      track("local:imported"); funnel("local-imported");
+      await move();
       afterUnlock();
     } catch (e) { showError(e); $("#imp").disabled = false; $("#imp").textContent = "Move them into my account"; }
   };
@@ -371,6 +419,8 @@ function onboarding() {
     }
   } catch (e) { /* ignore */ }
   S.setupPrefill = pre;
+  const from = new URLSearchParams(location.search).get("from");
+  if (from && /^[a-z0-9-]{1,40}$/.test(from)) { S.from = from; track("onboard:from:" + from); funnel("from:" + from); }
   const nowIso = new Date().toISOString();
   const pins = [["Free to spend", "what's left to pay"], ["Did I save", "savings rate"], ["Where money goes", "totals by category"]]
     .map(([title, cmd]) => ({ id: Math.random().toString(36).slice(2, 9), cmd, title, last_viewed_at: nowIso }));
@@ -461,58 +511,65 @@ function mountSetup() {
   setupChecklist(box, info);
 }
 
+// One number, not four: take-home pay (or savings for people living on savings) is all Home needs to show something
+// useful. Balance, savings, cards and bills wait in the checklist. Typing a first entry is offered right here too.
 function setupForm(box, info) {
   const p = S.setupPrefill || {};
-  const w = S.setupDraft || (S.setupDraft = { type: info.type === "savings" ? "savings" : p.fm === "savings" ? "savings" : "salary", amt: p.samt || p.other || "", day: "", bal: "", sv: p.sv || "" });
+  const w = S.setupDraft || (S.setupDraft = { type: info.type === "savings" ? "savings" : p.fm === "savings" ? "savings" : "salary", amt: p.samt || p.other || "", sv: p.sv || "" });
+  const fromSheet = S.from === "indian-household-budget-template" || S.from === "excel-budget-alternative" || S.from === "xlsx";
   funnel("setup-card-shown");
-  const TYPES = [["salary", "Salary"], ["other", "Other regular income"], ["savings", "No regular income, I live on savings"]];
   const draw = () => {
+    const sav = w.type === "savings";
     box.className = "card setup-card";
     box.innerHTML = `
-      <div class="row"><h2 style="margin:0">Set up your month <small class="muted">· about 30 seconds, every field optional</small></h2></div>
-      ${S.importAbandoned ? `<p class="notice small" style="margin:8px 0">Import not finished. <button type="button" class="link-btn" id="su-reimp">Try the import again</button> or set things up by hand below.</p>` : ""}
+      <h2 style="margin:0">${sav ? "How long will your savings last?" : "See what's free to spend this month"}</h2>
+      ${S.importAbandoned ? `<p class="notice small" style="margin:8px 0">Import not finished. <button type="button" class="link-btn" id="su-reimp">Try the import again</button> or start below.</p>` : ""}
       ${p.from ? `<p class="muted small" style="margin:6px 0 0">We've brought over your numbers from the calculator.</p>` : ""}
-      <label>How does money come in?</label>
-      <div class="seg su-type" role="group" aria-label="How money comes in">${TYPES.map(([k, l]) => `<button type="button" data-sutype="${k}" class="${w.type === k ? "on" : ""}" aria-pressed="${w.type === k}">${l}</button>`).join("")}</div>
-      <div class="su-grid">
-        ${w.type !== "savings" ? `<div><label for="su-amt">${w.type === "salary" ? "Monthly take-home pay" : "Regular income each month"}</label>
-          <input id="su-amt" inputmode="decimal" placeholder="e.g. 85,000" value="${esc(w.amt)}"></div>
-          ${w.type === "salary" ? `<div class="su-day"><label for="su-day">Arrives on day</label><input id="su-day" type="number" min="1" max="31" inputmode="numeric" placeholder="1" value="${esc(w.day)}"></div>` : "<div></div>"}` : ""}
-        <div><label for="su-bal">Main account balance today</label><input id="su-bal" inputmode="decimal" placeholder="e.g. 1,50,000" value="${esc(w.bal)}"></div>
-        <div><label for="su-sv">Savings you can dip into <span class="muted">(FDs, liquid funds; rough is fine)</span></label><input id="su-sv" inputmode="decimal" placeholder="${w.type === "savings" ? "Needed to show your runway" : "Optional"}" value="${esc(w.sv)}"></div>
+      ${fromSheet ? `<p class="su-sheet"><button type="button" class="primary" id="su-imp2">Import my filled Excel sheet</button> <span class="muted small">Read in your browser; the file is never uploaded.</span></p><p class="muted small" style="margin:4px 0 0">No sheet yet? Start with one number:</p>` : ""}
+      <div class="su-one">
+        <div><label for="su-amt">${sav ? "Savings you can dip into" : "Monthly take-home pay"}</label>
+          <input id="su-amt" inputmode="decimal" placeholder="${sav ? "e.g. 6,00,000" : "e.g. 85,000"}" value="${esc(sav ? w.sv : w.amt)}"></div>
+        <button class="${fromSheet ? "" : "primary"}" id="su-go">Show my month →</button>
       </div>
-      <p class="muted small" style="margin:6px 0 0">Leave anything blank and Home will remind you. Type 0 if it really is zero. Encrypted on this device before it's saved.</p>
-      <p class="row su-actions"><button class="primary" id="su-go">Show my month →</button><button type="button" class="link-btn" id="su-skip">Skip for now</button>
-        <span class="spacer"></span><button type="button" class="link-btn" id="su-imp">Import from Excel / CSV</button><a class="link-btn" href="/app?demo=1" id="su-demo">Preview with a sample household</a></p>
+      <p class="small" style="margin:4px 0 0"><button type="button" class="link-btn" id="su-type">${sav ? "I have a salary or regular income" : "No regular income, I live on savings"}</button></p>
+      <form class="su-entry" id="su-entry-form" autocomplete="off">
+        <label for="su-entry">Or just type what you spent</label>
+        <div class="su-one"><input id="su-entry" enterkeyhint="send" placeholder="450 swiggy, 1200 groceries"><button type="submit">Add</button></div>
+      </form>
+      <p class="muted small" style="margin:8px 0 0">Encrypted on this device before it's saved. Everything else (balance, cards, rent, yearly bills) can wait.</p>
+      <p class="row su-actions"><button type="button" class="link-btn" id="su-skip">Skip for now</button>
+        <span class="spacer"></span>${fromSheet ? "" : `<button type="button" class="link-btn" id="su-imp">Import from Excel / CSV</button>`}<a class="link-btn" href="/app?demo=1" id="su-demo">Preview with a sample household</a></p>
       <p class="error" id="err" role="alert"></p>`;
-    const grab = () => {
-      for (const [k, id] of [["amt", "su-amt"], ["day", "su-day"], ["bal", "su-bal"], ["sv", "su-sv"]]) { const el = box.querySelector("#" + id); if (el) w[k] = el.value; }
-    };
-    box.querySelectorAll("[data-sutype]").forEach((b) => (b.onclick = () => { grab(); w.type = b.dataset.sutype; draw(); }));
-    box.querySelectorAll("input").forEach((i) => {
-      i.addEventListener("input", () => funnel("setup-field-filled"), { once: true });
-      i.addEventListener("keydown", (e) => { if (e.key === "Enter") go(); });
-    });
+    const grab = () => { const el = box.querySelector("#su-amt"); if (el) w[sav ? "sv" : "amt"] = el.value; };
+    box.querySelector("#su-type").onclick = () => { grab(); w.type = sav ? "salary" : "savings"; draw(); };
+    const amtEl = box.querySelector("#su-amt");
+    amtEl.addEventListener("input", () => funnel("setup-field-filled"), { once: true });
+    amtEl.addEventListener("keydown", (e) => { if (e.key === "Enter") go(); });
     const go = async () => {
       grab();
-      const amt = w.type === "savings" ? null : numOrNull(w.amt), bal = numOrNull(w.bal), sv = numOrNull(w.sv);
-      const day = Math.round(+w.day) || null;
-      if (day && (day < 1 || day > 31)) return showError(new Error("Salary day should be between 1 and 31."));
+      const amt = sav ? null : numOrNull(w.amt), sv = numOrNull(w.sv);
       const btn = box.querySelector("#su-go"); btn.disabled = true;
       try {
-        const extra = [...incomeItems(amt, day, w.type), ...balanceItems(bal), ...savingsItems(sv)];
-        await saveSetup({ state: "partial", income_type: w.type, balance_known: bal != null, savings_known: sv != null }, extra);
-        if (day && w.type === "salary") { const s = settingsRec(); await store.save({ id: s.id, type: "settings", data: { ...s.data, cycle_day: day } }); }
+        await saveSetup({ state: "partial", income_type: w.type, savings_known: sv != null }, [...incomeItems(amt, null, w.type), ...savingsItems(sv)]);
         track("onboard:" + w.type); funnel("setup-submitted");
-        [amt, bal, sv].forEach((v, i) => { if (v != null) track("onboard:gave-" + ["income", "balance", "savings"][i]); });
+        if (amt != null) track("onboard:gave-income");
+        if (sv != null) track("onboard:gave-savings");
         S.setupDraft = null; S.importAbandoned = false;
         render(); window.scrollTo({ top: 0 });
         if (!isPhone() && !store.ofType("transaction").length) { try { openChat({ accountId: viewAccount(), mode: "type", focus: true }); } catch (e) { /* ignore */ } }
       } catch (e) { btn.disabled = false; showError(e); }
     };
     box.querySelector("#su-go").onclick = go;
+    box.querySelector("#su-entry-form").onsubmit = (e) => {
+      e.preventDefault();
+      const text = box.querySelector("#su-entry").value.trim();
+      funnel("setup-entry-typed"); track("onboard:entry-from-card");
+      focusFirstEntry();
+      if (!text) return;
+      setTimeout(() => { prefillChat(text); document.querySelector(".chat-bar")?.requestSubmit(); }, 0);
+    };
     box.querySelector("#su-skip").onclick = async () => { grab(); await saveSetup({ state: "partial", income_type: w.type }); track("onboard:skip"); funnel("setup-skipped"); render(); };
-    box.querySelector("#su-imp").onclick = () => { grab(); funnel("start-import"); goTab("import"); };
+    for (const id of ["#su-imp", "#su-imp2"]) { const b = box.querySelector(id); if (b) b.onclick = () => { grab(); funnel("start-import"); goTab("import"); }; }
     const reimp = box.querySelector("#su-reimp"); if (reimp) reimp.onclick = () => goTab("import");
     box.querySelector("#su-demo").addEventListener("click", () => track("onboard:demo", 1, true));
   };
@@ -719,11 +776,11 @@ function moreSheet() {
   back.innerHTML = `<div class="ml-sheet" role="dialog" aria-modal="true" aria-label="More"><div class="ml-grab" aria-hidden="true"></div>
     ${phoneMenuTabs().map(([k, l]) => `<button type="button" class="more-item" data-go="${k}">${l}</button>`).join("")}
     ${store.isAdmin ? `<p class="more-head">Admin</p>${ADMIN_TABS.map(([k, l]) => `<button type="button" class="more-item more-sub" data-go="${k}">${l}</button>`).join("")}` : ""}
-    <button type="button" class="more-item" data-go="signout">${store.isDemo ? "Exit demo" : store.isLocal ? "Exit" : "Sign out"}</button></div>`;
+    <button type="button" class="more-item" data-go="signout">${store.isDemo ? "Exit demo" : noAccount() ? "Exit" : "Sign out"}</button></div>`;
   const { close } = openSheet(back);
   back.querySelectorAll("[data-go]").forEach((b) => (b.onclick = async () => {
     await close();
-    if (b.dataset.go === "signout") { if (store.isDemo || store.isLocal) { location.href = "/"; return; } return document.querySelector("header form").requestSubmit(); }
+    if (b.dataset.go === "signout") { if (store.isDemo || noAccount()) { location.href = "/"; return; } return document.querySelector("header form").requestSubmit(); }
     goTab(b.dataset.go);
   }));
 }
@@ -1246,12 +1303,12 @@ function renderTabs() {
     closeDD();
     const btn = ([k, l]) => `<button type="button" data-tab="${k}" data-label="${l}">${l}</button>`;
     const item = ([k, l]) => `<button type="button" role="menuitem" data-tab="${k}">${l}</button>`;
-    const out = store.isDemo ? "Exit demo" : store.isLocal ? "Exit" : "Sign out";
+    const out = store.isDemo ? "Exit demo" : noAccount() ? "Exit" : "Sign out";
     const dd = (cls, label, aria, inner) => `<div class="tab-dd ${cls}"><button type="button" class="dd-btn" data-label="${label}" aria-haspopup="menu" aria-expanded="false" aria-label="${aria}">${label}</button><div class="dd-panel" role="menu" hidden>${inner}</div></div>`;
     tabsEl.innerHTML = list.filter(([k]) => !inMenu(k)).map(btn).join("")
       + (store.isAdmin ? dd("tab-admin", "Admin", "Admin pages", ADMIN_TABS.map(item).join("")) : "")
       + dd("tab-menu", "☰", "Menu: accounts, import, settings, sign out", MENU_TABS.map(item).join("") + `<button type="button" role="menuitem" data-signout>${out}</button>`);
-    tabsEl.querySelector("[data-signout]").onclick = () => { closeDD(); if (store.isDemo || store.isLocal) { location.href = "/"; return; } document.querySelector("header form").requestSubmit(); };
+    tabsEl.querySelector("[data-signout]").onclick = () => { closeDD(); if (store.isDemo || noAccount()) { location.href = "/"; return; } document.querySelector("header form").requestSubmit(); };
     document.body.classList.add("menu-signout");
     tabsEl.querySelectorAll("button[data-tab]").forEach((b) => (b.onclick = () => { closeDD(); goTab(b.dataset.tab, false); }));
     tabsEl.querySelectorAll(".tab-dd").forEach((d) => (d.querySelector(".dd-btn").onclick = () => toggleDD(d)));
@@ -1726,7 +1783,7 @@ async function viewSheets() {
   try { SHEETS = SHEETS || await import("./sheets/index.js"); }
   catch (e) { html(`<p class="error">Couldn't load Sheets. Check your connection and reload.</p>`); return; }
   if (S.tab !== "sheets") return;
-  SHEETS.mountSheets(root, { store, ent: ENT, track, readXlsx, api, signedIn: !!ENT.signed_in && !store.isDemo && !store.isLocal });
+  SHEETS.mountSheets(root, { store, ent: ENT, track, readXlsx, api, signedIn: !!ENT.signed_in && !store.isDemo && !noAccount() });
 }
 
 /** Phones: tables of records (one row per category, item…) become stacked rows — name and first figure, then the
@@ -3726,9 +3783,12 @@ function viewSettings() {
         <span>Count each card's monthly spending against my main account, as a read-only row. Months where I record the card bill payment aren't counted twice.</span></label>
       <p><button id="savepm">Save</button></p></div>
     ${store.isLocal ? `<div class="card"><h2>Back up and sync</h2>
+      ${store.pendingVault ? `<p>You're signed in, but your entries are kept only on this device until you set a passphrase. Clearing site data or losing this device would lose them.</p>
+      <p>Set a passphrase to back them up to your account and use them on your phone. They stay encrypted with a key only you hold.</p>
+      <p><button class="primary" type="button" id="protect-settings">Set a passphrase</button></p></div>` : `
       <p>You're using PlannedOut without an account. Your entries are encrypted and kept only in this browser, so clearing site data or switching device loses them.</p>
       <p>Create a free account to keep them safe and use them on your phone. Everything you've entered moves across, still encrypted with a key only you hold.</p>
-      <p><a href="/login/"><button class="primary" type="button">Create free account</button></a></p></div>
+      <p><a href="/login/"><button class="primary" type="button">Create free account</button></a></p></div>`}
     <div class="card"><h2>Your data</h2>
       <p class="row"><button id="export">Export everything (JSON)</button></p>
       <p><button id="dellocal" style="color:var(--bad)">Erase everything in this browser</button></p></div>` : `
@@ -3813,6 +3873,7 @@ function viewSettings() {
     a.href = URL.createObjectURL(new Blob([JSON.stringify(store.records().filter((r) => !r.deleted).map(({ id, type, data }) => ({ id, type, data })), null, 2)], { type: "application/json" }));
     a.download = `cashflow-export-${today()}.json`; a.click();
   };
+  const ps = $("#protect-settings"); if (ps) ps.onclick = () => { track("vault:protect-settings", 1, true); setupVault(); };
   if (store.isLocal) return;
   $("#lock").onclick = () => { store.lock(); tabsEl.hidden = true; unlockScreen(); };
   $("#forget").onclick = async () => { await device.forget(store.email); store.lock(); tabsEl.hidden = true; unlockScreen(); };
@@ -3937,7 +3998,9 @@ async function loadFile(file) {
 }
 
 function sheetPicker() {
-  $("#imp").innerHTML = `<label for="sheet">Sheet</label><select id="sheet" style="max-width:320px">${IMP.book.sheetNames.map((n) => `<option>${esc(n)}</option>`).join("")}</select>
+  // Workbooks with a "Transactions" sheet (like our own template, whose first sheet is "Start here") open on it.
+  const pick = I.pickDataSheet(IMP.book.sheetNames);
+  $("#imp").innerHTML = `<label for="sheet">Sheet</label><select id="sheet" style="max-width:320px">${IMP.book.sheetNames.map((n) => `<option${n === pick ? " selected" : ""}>${esc(n)}</option>`).join("")}</select>
     <p><button id="usesheet">Use this sheet</button></p>`;
   $("#usesheet").onclick = async () => { IMP.rows = (await IMP.book.sheet($("#sheet").value)).rows().filter((r) => r.some((c) => c !== null)); mappingForm(); };
 }

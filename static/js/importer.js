@@ -67,6 +67,11 @@ function ymd(y, m, d) {
 }
 
 /** Guess which column is which from header names. */
+/** The sheet to offer first in a workbook: one called "Transactions" (or similar) if present, else the first. */
+export function pickDataSheet(names) {
+  return names.find((n) => /^\s*(transactions?|entries|ledger)\s*$/i.test(n)) || names[0];
+}
+
 export function guessMapping(headers) {
   const find = (re) => headers.findIndex((h) => re.test(clean(h).toLowerCase()));
   return {

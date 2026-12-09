@@ -70,6 +70,7 @@ def guide(request, slug):
     in_india = slug in seo.INDIA_GUIDES
     return render(request, "guide.html", {
         "g": g, "slug": slug, "others": others, "sections": sections, "shots": shots,
+        "tables": [t for t in [g.get("table"), *g.get("extra_tables", [])] if t], "inside": g.get("inside"),
         "calc_cta": seo.GUIDE_CALCS.get(slug),
         "page_lang": "en-IN" if in_india else "en",
         "og_locale": "en_IN" if in_india else "en_US",
@@ -350,7 +351,10 @@ def app_page(request, ui="v1"):
     if not request.user.is_authenticated and not (demo or local):
         return redirect(settings.LOGIN_URL)
     tpl = "appv2.html" if ui == "v2" else "app.html"
-    return render(request, tpl, {"demo": demo, "local": local, "ui": ui, "ent": _entitlements(request, demo or local)})
+    # Signed in but no passphrase yet: the app runs on this device first (static/js/store.js pendingVault).
+    pending_vault = not (demo or local) and not Vault.objects.filter(user=request.user).exists()
+    return render(request, tpl, {"demo": demo, "local": local, "pending_vault": pending_vault, "ui": ui,
+                                 "ent": _entitlements(request, demo or local)})
 
 
 def _entitlements(request, preview_anyway):

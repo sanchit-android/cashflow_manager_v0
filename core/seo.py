@@ -9,6 +9,8 @@ from pathlib import Path
 from django.utils.safestring import mark_safe
 
 NAME = "PlannedOut"
+# People also search for the brand as two words ("planned out"); this tells search engines it's the same site.
+ALT_NAMES = ["Planned Out", "PlannedOut app", "plannedout.in"]
 TAGLINE = "Private cash-flow planner: spreadsheet-style entry, real analytics, future projections, encrypted data"
 
 # The core benefits, reused on the landing page and in llms.txt.
@@ -80,10 +82,11 @@ HOME_FAQ = [
 
 GUIDES = {
     "budget-planner-india": {
-        "title": "Monthly Budget Planner for Indian Households (Free, Private)",
-        "h1": "A monthly budget planner built for how Indian households spend",
-        "description": "Free household budget planner for India. Track salary, EMIs, rent, SIPs, school fees and "
-                       "insurance premiums in rupees, see if each month adds to your savings, and keep your data encrypted.",
+        "title": "Monthly Budget Planner App for India (Free, Private)",
+        "h1": "A monthly budget planner app built for how Indian families spend",
+        "description": "Free monthly budget planner app for India: track salary, EMIs, rent, SIPs, school fees and insurance "
+                       "in ₹, see what's free to spend and whether each month adds to your savings. Encrypted, no SMS reading.",
+        "sheet_link": "Prefer a spreadsheet?",
         "nav": "Budget planner for India",
         "intro": "Salary comes in on the 1st, EMIs and SIPs go out on fixed dates, school fees and the LIC or health "
                  "insurance premium arrive once a year, and Diwali or a wedding blows up one month. A generic "
@@ -134,7 +137,7 @@ GUIDES = {
         ],
     },
     "excel-budget-alternative": {
-        "title": "Excel Budget Template Alternative: Spreadsheet Feel, Automatic Analytics",
+        "title": "Excel Budget Template Alternative With Automatic Charts",
         "h1": "Love your budget spreadsheet? Keep the feel, lose the maintenance.",
         "description": "An alternative to Excel and Google Sheets budget templates. Spreadsheet-style entry with "
                        "formulas and paste, plus automatic monthly verdicts, trends and savings projections. Import your .xlsx.",
@@ -183,7 +186,7 @@ GUIDES = {
         ],
     },
     "private-expense-tracker": {
-        "title": "Private Expense Tracker: No Bank Linking, No SMS Reading, Encrypted",
+        "title": "Private Expense Tracker: No Bank Linking, No SMS",
         "h1": "An expense tracker that can't read your expenses",
         "description": "A private, end-to-end encrypted expense and budget tracker. No bank login, no SMS access, "
                        "no ads, no data selling. Your numbers are encrypted in your browser before they are saved.",
@@ -229,7 +232,7 @@ GUIDES = {
         ],
     },
     "savings-runway-calculator": {
-        "title": "Career Break & Sabbatical Money Planner: Your Savings Runway From Real Spending",
+        "title": "Career Break & Sabbatical Money Planner (Savings Runway)",
         "h1": "Plan a career break, sabbatical or layoff with your real savings runway",
         "description": "Planning a career break, sabbatical, layoff or startup year? Track your real monthly burn, "
                        "yearly bills and balances to see your runway and which cut extends it most.",
@@ -278,7 +281,7 @@ GUIDES = {
         ],
     },
     "annual-expenses-planner": {
-        "title": "Annual Expenses Planner: Plan Yearly Bills, Fees & Premiums (Sinking Funds)",
+        "title": "Annual Expenses Planner: Yearly Bills & Sinking Funds",
         "h1": "Stop being surprised by yearly bills",
         "description": "Plan annual and irregular expenses like school fees, insurance premiums, property tax, "
                        "subscriptions and festivals. See the yearly total and the monthly amount to set aside.",
@@ -320,7 +323,7 @@ GUIDES = {
         ],
     },
     "budget-app-without-sms-india": {
-        "title": "Budget App in India Without SMS Access or Bank Linking (Private & Encrypted)",
+        "title": "Budget App India Without SMS Reading or Bank Linking",
         "h1": "A budget app for India that never reads your SMS inbox",
         "description": "Free budget and expense planner for India that works without SMS permissions, bank logins or "
                        "Account Aggregator consent. Enter, paste or import statements with browser-side encryption.",
@@ -372,10 +375,11 @@ GUIDES = {
         ],
     },
     "emi-budget-planner-india": {
-        "title": "EMI Budget Planner India: How Much EMI Can You Afford? (Free)",
+        "title": "EMI Budget Planner India: How Much EMI Can I Afford?",
         "h1": "Plan your EMIs before they plan your month",
-        "description": "Free EMI budget planner for India: see what share of your salary goes to home, car and personal "
-                       "loan EMIs, the safe limit, and how prepaying or closing a loan changes your monthly savings.",
+        "description": "How much EMI can you afford? Keep all EMIs under 30–35% of take-home pay. See your EMI-to-salary "
+                       "share for home, car and personal loans, and how closing one changes your savings. Free EMI tracker sheet.",
+        "sheet_link": "Want an EMI tracker in Excel? The free template has an EMI tab that works out each EMI and your EMI-to-salary share.",
         "nav": "EMI & debt-free planner",
         "intro": "Between a home loan, a car loan and credit card EMIs, fixed repayments can quietly eat half your "
                  "in-hand salary before the 5th of the month. PlannedOut separates fixed commitments from flexible "
@@ -472,7 +476,7 @@ GUIDES = {
         ],
     },
     "fire-retirement-runway-planner": {
-        "title": "FIRE & Retirement Runway Planner: FIRE Number vs Real Cash Flow",
+        "title": "FIRE & Retirement Planner: FIRE Number vs Real Cash Flow",
         "h1": "Plan your FIRE number, retirement cash flow and savings runway",
         "description": "Go beyond the generic 4% rule. Model your early retirement (FIRE), Coast FIRE or retirement "
                        "runway using your actual monthly burn, lumpy annual bills, inflation and what-if scenarios.",
@@ -522,9 +526,9 @@ GUIDES = {
         ],
     },
     "first-salary-budget-planner-india": {
-        "title": "First Salary Budget India: How to Split Your In-Hand Pay (Free Calculator)",
+        "title": "First Salary Budget India: Split Your In-Hand Pay (Free)",
         "h1": "Just started earning? Plan your first salary before lifestyle creep sets in",
-        "description": "Got your first salary? A simple split for freshers in India: rent or PG, sending money home, "
+        "description": "Got your first salary? A simple split of in-hand pay for freshers in India: rent or PG, money home, "
                        "SIPs and fun, with a free calculator and worked ₹50,000 and ₹80,000 examples. No sign-up.",
         "nav": "First-salary planner (India)",
         "intro": "Your offer letter shows CTC, but your bank account sees in-hand pay after PF, tax and deductions. "
@@ -578,10 +582,11 @@ GUIDES = {
         ],
     },
     "festival-wedding-budget-planner-india": {
-        "title": "Wedding & Diwali Budget Planner India: Free Calculator in ₹",
-        "h1": "Enjoy Diwali, weddings and family functions without breaking your monthly budget",
-        "description": "Free wedding and festival budget planner for Indian families: add up venue, catering, gold, gifts "
-                       "and travel in ₹, then see how much to set aside each month until the date. No sign-up.",
+        "title": "Diwali & Wedding Budget Planner India (Free, in ₹)",
+        "h1": "Diwali and wedding budget planner: enjoy the season without breaking your monthly budget",
+        "description": "Plan Diwali, festivals and family weddings in ₹: add up gifts, bonuses, gold, outfits, travel and "
+                       "shagun, then see how much to set aside each month (₹1,44,000 a year = ₹12,000 a month). Free, no sign-up.",
+        "sheet_link": "Prefer to plan it in a sheet? The free template has a yearly-bills tab with Diwali and travel already listed.",
         "nav": "Festival & wedding planner (India)",
         "intro": "In Indian households, October to February can wipe out six months of careful saving: Diwali gifts and "
                  "staff bonuses, home decor, gold or electronics, travel home, and two or three family weddings. When "
@@ -630,10 +635,10 @@ GUIDES = {
         ],
     },
     "child-education-savings-planner-india": {
-        "title": "Child Education Cost Calculator India: School & College Fees Plan",
+        "title": "Child Education Cost Planner India: School & College Fees",
         "h1": "Plan for yearly school fees today and college costs tomorrow",
-        "description": "Plan your child's school and college costs in India: annual fees, admission charges and "
-                       "inflation, with how much to save each month. Free planner and calculator, no sign-up.",
+        "description": "Plan your child's school and college fees in India: April admission and annual charges ÷ 12, and a "
+                       "college corpus at 8–10% education inflation (₹15 lakh today ≈ ₹35 lakh in 10 years). Free, no sign-up.",
         "nav": "Child education planner (India)",
         "intro": "Education is often the fastest-growing cost for an Indian family: monthly tuition and bus fees, big "
                  "April admission and annual charges, coaching classes, and a college corpus waiting ten or fifteen "
@@ -679,15 +684,24 @@ GUIDES = {
         ],
     },
     "indian-household-budget-template": {
-        "title": "Monthly Household Budget Template for India (Excel-Style, in ₹ Rupees)",
-        "h1": "An Indian household budget template that updates its own charts",
-        "description": "Free Excel-style monthly household budget template for Indian families. Track salary, rent, "
-                       "EMIs, groceries, househelp, SIPs and annual bills in ₹1,00,000 format, or import your .xlsx sheet.",
+        "title": "Indian Household Budget Template: Free Excel Download (₹)",
+        "h1": "Indian household budget template: free Excel download, in ₹",
+        "description": "Free monthly household budget Excel sheet in rupees for Indian families: salary, rent, EMIs, groceries, "
+                       "househelp, SIPs and yearly bills, with formulas, dropdowns and a 12-month dashboard. No email needed.",
         "nav": "Household budget template (India)",
-        "intro": "If you searched for a monthly household budget Excel template in rupees, you probably want a clean "
-                 "table for salary, rent, groceries, househelp, EMIs and SIPs — without spending every Sunday fixing "
-                 "broken formulas or copying tabs for the new month. PlannedOut gives you that exact spreadsheet grid "
-                 "in ₹1,00,000 format, and builds the monthly summary, yearly table and future projections automatically.",
+        "updated": "December 2026",
+        "intro": "Download a real .xlsx file (it opens in Excel, Google Sheets and LibreOffice) built for how Indian families "
+                 "spend: salary, rent or home-loan EMI, society maintenance, househelp, school fees, groceries, SIPs and the "
+                 "yearly bills that wreck one month. Type your entries in one sheet and the dashboard, budget-vs-actual, "
+                 "EMI tracker and emergency fund tabs update themselves, in ₹1,00,000 lakh format.",
+        "inside": [
+            ("Transactions", "one row per entry, with dropdowns for category, bucket and payment mode (UPI, card, cash, bank)"),
+            ("Dashboard", "12 months side by side: income, fixed bills, day-to-day spending, yearly set-aside, investments, surplus and savings rate, with charts"),
+            ("Budget vs actual", "pick a month and see each category against its budget, over-budget rows in red"),
+            ("Yearly bills (sinking funds)", "insurance, school fees, Diwali and travel, with months left and how much to set aside each month"),
+            ("EMI tracker", "each loan's EMI worked out from amount, rate and tenure, and your total EMIs as a share of take-home pay"),
+            ("Emergency fund", "your target for 3, 6 or 12 months of essentials, worked out from your own spending, and the gap to close"),
+        ],
         "sections": [
             ("A ready-made Indian family budget format",
              ["Pre-built structure for Regular income, Monthly fixed commitments, Regular expenses, Annual items and Investments",
@@ -720,6 +734,21 @@ GUIDES = {
             ],
             "foot": ["Net monthly cash surplus", "Added to bank buffer", "Total savings + investments = ₹50,000/mo (33% savings rate)", "+₹15,000"],
         },
+        "extra_tables": [{
+            "heading": "Indian household budget by income: how a month splits at ₹30,000, ₹50,000, ₹1 lakh and ₹2 lakh",
+            "intro": "For scale: the government's Household Consumption Expenditure Survey 2023–24 (NSO) puts average monthly "
+                     "spending at about ₹7,000 per person in cities and ₹4,100 in villages, so roughly ₹28,000 a month for an "
+                     "urban family of four. The rows below are worked examples for a salaried family, not survey averages. "
+                     "Put your own numbers into the template to see your split.",
+            "headers": ["Monthly take-home", "Rent / home EMI", "Groceries & utilities", "Transport, school & help", "Yearly bills (÷ 12)", "SIPs & savings", "Left as buffer"],
+            "rows": [
+                ["₹30,000", "₹8,000 (27%)", "₹9,000 (30%)", "₹4,500 (15%)", "₹1,500 (5%)", "₹4,500 (15%)", "₹2,500 (8%)"],
+                ["₹50,000", "₹14,000 (28%)", "₹12,000 (24%)", "₹8,000 (16%)", "₹3,500 (7%)", "₹8,500 (17%)", "₹4,000 (8%)"],
+                ["₹1,00,000", "₹28,000 (28%)", "₹18,000 (18%)", "₹17,000 (17%)", "₹8,000 (8%)", "₹20,000 (20%)", "₹9,000 (9%)"],
+                ["₹2,00,000", "₹50,000 (25%)", "₹26,000 (13%)", "₹30,000 (15%)", "₹18,000 (9%)", "₹56,000 (28%)", "₹20,000 (10%)"],
+            ],
+            "source": ("MoSPI: Household Consumption Expenditure Survey 2023–24 factsheet", "https://www.mospi.gov.in/"),
+        }],
         "faq": [
             ("What categories should an Indian household budget template have?",
              "A practical Indian household sheet separates: (1) In-hand income, (2) Fixed monthly commitments (rent, "
@@ -728,12 +757,22 @@ GUIDES = {
              "travel), and (5) Investments (SIPs, PPF, EPF, RD). PlannedOut is structured around these exact buckets."),
             ("Can I import my existing Excel household budget sheet?",
              "Yes. You can import .xlsx workbooks (including one sheet per month) or CSV files right in your browser."),
+            ("Is there a free monthly income and expense Excel sheet in Indian rupees?",
+             "Yes. The template on this page is a free .xlsx download, with no email or sign-up. Enter income and expenses "
+             "in the Transactions sheet and the Dashboard adds up every month in ₹, with lakh formatting."),
+            ("What is a good monthly budget for a middle-class family in India?",
+             "A practical split for a salaried family is about 25–30% on rent or home EMI, 15–25% on groceries and "
+             "utilities, 15% on transport, school and help, 5–10% set aside for yearly bills, and at least 15–20% into "
+             "SIPs and savings. The income table above shows this at ₹30,000, ₹50,000, ₹1 lakh and ₹2 lakh."),
+            ("Does the template work in Google Sheets?",
+             "Yes. Upload the .xlsx to Google Drive and open it with Google Sheets. The formulas used (SUMIFS, PMT, IF, TEXT) "
+             "and the dropdowns all work there, and in LibreOffice too."),
             ("Does it format numbers in lakhs and crores (₹1,00,000)?",
-             "Yes. When your currency is set to INR (₹), all amounts, summaries and projections use Indian digit grouping."),
+             "Yes. The Excel template uses Indian digit grouping (₹1,00,000 and ₹1,00,00,000), and so does PlannedOut when your currency is INR (₹)."),
         ],
     },
     "freelance-irregular-income-budget": {
-        "title": "How to Budget on Irregular or Freelance Income (Free Planner)",
+        "title": "How to Budget on Irregular or Freelance Income",
         "h1": "A cash-flow planner for freelancers, consultants and uneven paychecks",
         "description": "Budgeting as a freelancer or consultant with income that changes every month? Set a baseline, "
                        "smooth good and lean months, and see how many months your buffer lasts. Free, no bank access.",
@@ -787,7 +826,7 @@ GUIDES = {
         ],
     },
     "sinking-funds-guide": {
-        "title": "Sinking Funds Explained: Examples, Categories List & How to Track Them",
+        "title": "Sinking Funds Explained: Examples & Categories List",
         "h1": "Sinking funds explained: turn big predictable bills into calm monthly savings",
         "description": "What is a sinking fund, which categories should you set up, and how is it different from an "
                        "emergency fund? Practical examples plus a free planner to track annual and irregular bills.",
@@ -841,8 +880,62 @@ GUIDES = {
              "be withdrawn without penalty the month the bill falls due."),
         ],
     },
+    "upi-expense-tracker-without-sms": {
+        "title": "UPI Expense Tracker Without SMS Reading (Private, Offline)",
+        "h1": "Track UPI spending without giving an app your SMS inbox",
+        "description": "Log UPI, card and cash spending without SMS permissions or bank linking: paste a UPI alert or type "
+                       "\"450 swiggy hdfc\" and it's saved, categorised and encrypted on your device. Free, works in any browser.",
+        "nav": "UPI expense tracker without SMS",
+        "intro": "Apps that auto-capture UPI spends do it by reading every SMS on your phone: OTPs, bank balances, "
+                 "salary credits, personal messages. PlannedOut takes the other route. You paste the alerts you choose, "
+                 "or type a line like \"450 swiggy hdfc yesterday, 230 uber\", and the parsing happens on your device. "
+                 "Nothing is read from your inbox, and what you save is encrypted before it leaves the browser.",
+        "sections": [
+            ("Fast enough that you won't miss auto-capture",
+             ["Type several spends in one line: \"450 swiggy hdfc, 230 uber, 1200 groceries\" saves three rows",
+              "Paste one or many bank or UPI alerts: amount, date, merchant and account are filled in",
+              "The account is matched by its last 4 digits or bank name; you check the rows before they are saved",
+              "Import a bank statement CSV or .xlsx at month end to catch anything you missed"]),
+            ("What stays on your device",
+             ["The assistant that reads your text runs in your browser; nothing you type is sent to an AI service",
+              "No SMS, contacts or location permission, no bank login, no account aggregator consent",
+              "Records are encrypted with AES-256-GCM before they are saved; we never hold the key",
+              "Without an account, everything stays in this browser only"]),
+            ("Then see where the UPI money went",
+             ["Free to spend this month after rent, EMIs and SIPs",
+              "Top merchants and categories, and which ones are creeping up",
+              "Card bills and payments still due, on one to-do list",
+              "Works on Android, iPhone and laptop; add it to your home screen like an app"]),
+        ],
+        "table": {
+            "heading": "SMS-reading expense apps vs PlannedOut",
+            "intro": "Auto-capture saves a few seconds per entry. Here is what it costs in access:",
+            "headers": ["", "SMS-reading auto-capture apps", "PlannedOut"],
+            "rows": [
+                ["How spends get in", "Reads every SMS in the background", "You paste alerts or type a line; parsed on your device"],
+                ["Permissions asked", "SMS inbox, often contacts and location", "None"],
+                ["What the company can read", "Your transactions, balances and merchants", "Nothing: encrypted before saving"],
+                ["Cash and split spends", "Missed, since there's no SMS", "Typed in the same line as the rest"],
+                ["Works on iPhone and laptop", "Usually Android only (SMS access)", "Yes, any modern browser"],
+                ["Price", "Free with ads or data sharing, or subscription", "Free"],
+            ],
+        },
+        "faq": [
+            ("Is there an expense app for UPI that works without reading SMS?",
+             "Yes. PlannedOut never asks for SMS access. Paste a UPI or bank alert, or type \"450 swiggy hdfc\", and the "
+             "amount, merchant, date and account are filled in on your device. Entries are encrypted before they are saved."),
+            ("Can it automatically log UPI payments without any manual entry?",
+             "Not fully. Truly automatic capture needs either SMS access or bank linking, and PlannedOut uses neither on "
+             "purpose. Pasting a batch of alerts or importing a monthly statement takes a minute and keeps your inbox private."),
+            ("Does it work offline?",
+             "The parsing and the encryption run in your browser. Without an account, your data never leaves the device. "
+             "With an account, only encrypted records are synced so you can use your phone and laptop."),
+            ("Is there a one-time-paid or free option?",
+             "Budgeting in PlannedOut is free. There are no ads and no selling of data."),
+        ],
+    },
     "budget-games": {
-        "title": "Budget Games: Play Pong With Your Monthly Spending (Free, Private)",
+        "title": "Budget Games: Play Pong With Your Spending (Free)",
         "h1": "Budgeting is serious. Smashing your spending with a ball isn't.",
         "description": "PlannedOut turns your screen into a game of Pong: every figure and box becomes a brick "
                        "you can smash. A fun, free budget app with a game mode. Nothing is changed, nothing leaves your browser.",
@@ -1080,6 +1173,7 @@ INDIA_GUIDES = {
     "festival-wedding-budget-planner-india",
     "child-education-savings-planner-india",
     "indian-household-budget-template",
+    "upi-expense-tracker-without-sms",
 }
 
 # Bidirectional cross-links between guides and interactive calculators.
@@ -1099,6 +1193,7 @@ GUIDE_CALCS = {
     "indian-household-budget-template": ("50-30-20-budget", "Want a quick benchmark for your family's needs, wants and savings?", "Try the free 50/30/20 budget calculator →"),
     "freelance-irregular-income-budget": ("emergency-fund", "Working out how many months of buffer you need for variable income?", "Try the free emergency fund calculator →"),
     "sinking-funds-guide": ("sinking-fund", "Ready to add up your own yearly bills right now?", "Try the free sinking fund calculator →"),
+    "upi-expense-tracker-without-sms": ("emergency-fund", "Checking how many months of safety net you need?", "Try the free emergency fund calculator →"),
     "budget-games": ("savings-runway", "Done smashing? Find out how long your real savings would last.", "Try the free savings runway calculator →"),
 }
 
@@ -1115,7 +1210,7 @@ _PRIVATE = ("Is anything I type saved or sent to you?",
             "No. The calculation runs in your browser and nothing you type leaves your device.")
 CALCULATORS = {
     "savings-runway": {
-        "title": "Savings Runway Calculator: How Long Will My Savings Last? (Free)",
+        "title": "Savings Runway Calculator: How Long Will Savings Last?",
         "h1": "Savings runway calculator",
         "description": "Free calculator: enter your savings, monthly spending and any income to see how many months "
                        "and years your money lasts, with inflation and returns. No sign-in, nothing leaves your browser.",
@@ -1171,7 +1266,7 @@ CALCULATORS = {
         ],
     },
     "emergency-fund": {
-        "title": "Emergency Fund Calculator India: 3, 6 or 12 Months? (Free, ₹)",
+        "title": "Emergency Fund Calculator India: 3, 6 or 12 Months? (₹)",
         "h1": "Emergency fund calculator",
         "description": "How much emergency fund should you have? Enter your essential monthly costs to get a 3, 6 or "
                        "12-month target in ₹, the gap to close and how long it takes. Free, no sign-in.",
@@ -1231,7 +1326,7 @@ CALCULATORS = {
         ],
     },
     "sinking-fund": {
-        "title": "Sinking Fund Calculator: Save Monthly for Big Yearly Bills (Free)",
+        "title": "Sinking Fund Calculator: Monthly Savings for Yearly Bills",
         "h1": "Sinking fund calculator",
         "description": "Free sinking fund calculator: list upcoming bills like insurance premiums, school fees, "
                        "festivals or a new phone and see how much to set aside each month for each one, and in total.",
@@ -1273,7 +1368,7 @@ CALCULATORS = {
         ],
     },
     "50-30-20-budget": {
-        "title": "50/30/20 Budget Calculator: Split Income Into Needs, Wants and Savings (Free)",
+        "title": "50/30/20 Budget Calculator: Needs, Wants & Savings",
         "h1": "50/30/20 budget calculator",
         "description": "Free 50/30/20 rule calculator: enter your monthly take-home pay to see how much goes to "
                        "needs, wants and savings, and compare it with what you spend today. No sign-in needed.",
@@ -1324,7 +1419,7 @@ CALCULATORS = {
 CALC_UPDATED = "2026-11-26"  # bump when calculator content changes; shown on the page
 
 CALC_HUB = {
-    "title": "Free Money Calculators: Savings Runway, Emergency Fund, Sinking Fund, 50/30/20",
+    "title": "Free Money Calculators: Runway, Emergency & Sinking Fund",
     "h1": "Free money calculators",
     "description": "Free personal finance calculators that run in your browser: savings runway, emergency fund, "
                    "sinking funds and the 50/30/20 budget rule. No sign-in, nothing you type is sent anywhere.",
@@ -1348,7 +1443,7 @@ THEME_TOKENS = ["Page background", "Cards and cells", "Panels", "Text", "Seconda
                 "Positive numbers", "Negative numbers", "Sheet headers", "Gridlines", "Selected cells"]
 
 THEMES_PAGE = {
-    "title": "Budget App Themes: 5 Looks, Dark Mode & a Custom Theme Builder",
+    "title": "Budget App Themes: Dark Mode & Custom Theme Builder",
     "h1": "Make your budget look the way you like",
     "description": "PlannedOut has 5 themes: Monsoon Sky, Retro Diner, Filter Coffee and two dark themes, Moss and Deep Sea, plus a "
                    "custom theme builder for your own colours, font and corner style. Free, and you can try them in the demo.",
@@ -1448,7 +1543,7 @@ FEATURE_SHOTS = {
     "accounts": "illus/shot_annual.html",
 }
 FEATURES_PAGE = {
-    "title": "PlannedOut Features: Private Budget Planner With Projections, Themes & Encryption",
+    "title": "PlannedOut Features: Private Budget Planner & Projections",
     "h1": "Everything PlannedOut does",
     "description": "An on-device assistant for entries and questions, spreadsheet-style entry with formulas, monthly insights, savings projections and runway, card "
                    "tracking, 5 themes with a custom theme builder, a Pong game mode, 20 currencies and browser-side encryption. Free.",
@@ -1456,6 +1551,12 @@ FEATURES_PAGE = {
 
 # Newest first. (date, title, points). Add an entry when you ship something visitors would notice.
 CHANGELOG = [
+    ("2026-12-09", "A much better free household budget Excel template", [
+        "The free Indian household budget template is now a working workbook: a 12-month dashboard with charts, budget vs actual, yearly bills, an EMI tracker and an emergency fund tab, all updating from one Transactions sheet",
+        "Dropdowns for category, bucket and payment mode (UPI, card, cash), and ₹ amounts in lakh format; works in Excel, Google Sheets and LibreOffice",
+        "Signing up no longer starts with a passphrase screen: you go straight to Home, and set a passphrase when you want your entries backed up",
+        "Setting up your month now asks for one number, and you can type your first expense right on the setup card",
+    ]),
     ("2026-11-26", "Five new themes and a calmer Home", [
         "New themes: Monsoon Sky (the new default, with frosted panels), Retro Diner, Filter Coffee, and two dark themes, Moss and Deep Sea",
         "Your old theme switches to the closest new one automatically",
@@ -1553,7 +1654,7 @@ def _faq(pairs):
 
 
 def _org_ld(site):
-    return {"@type": "Organization", "@id": site + "/#org", "name": NAME,
+    return {"@type": "Organization", "@id": site + "/#org", "name": NAME, "alternateName": ALT_NAMES,
             "url": site + "/", "logo": site + "/static/img/icon-512.png", "email": CONTACT_EMAIL,
             "sameAs": [u for _, u in SOCIALS],
             "parentOrganization": {"@type": "Organization", "name": COMPANY, "email": CONTACT_EMAIL,
@@ -1571,9 +1672,9 @@ def _free_offers():
 def home_jsonld(site):
     return _ld(
         {"@context": "https://schema.org", **_org_ld(site)},
-        {"@type": "WebSite", "@id": site + "/#website", "name": NAME, "url": site + "/", "publisher": {"@id": site + "/#org"},
+        {"@type": "WebSite", "@id": site + "/#website", "name": NAME, "alternateName": ALT_NAMES, "url": site + "/", "publisher": {"@id": site + "/#org"},
          "inLanguage": ["en-IN", "en"]},
-        {"@type": "WebApplication", "name": NAME, "url": site + "/", "applicationCategory": "FinanceApplication",
+        {"@type": "WebApplication", "name": NAME, "alternateName": ALT_NAMES, "url": site + "/", "applicationCategory": "FinanceApplication",
          "operatingSystem": "Any (web browser)", "browserRequirements": "Requires a modern browser with JavaScript",
          "isAccessibleForFree": True,
          "description": TAGLINE, "featureList": [b[0] + ": " + b[1] for b in BENEFITS],
@@ -1604,8 +1705,20 @@ def guide_jsonld(site, slug, g):
         {"@type": "BreadcrumbList", "itemListElement": [
             {"@type": "ListItem", "position": 1, "name": NAME, "item": site + "/"},
             {"@type": "ListItem", "position": 2, "name": g["nav"], "item": url}]},
+        *([_template_ld(site, url)] if g.get("templates") else []),
         _faq(g["faq"]),
     )
+
+
+def _template_ld(site, page_url):
+    """The free .xlsx download as its own object, so search and AI engines can name it as a downloadable template."""
+    return {"@type": "DigitalDocument", "name": "Indian Household Budget Template (Excel, ₹)",
+            "description": "Free monthly household budget workbook in Indian rupees: transactions with dropdowns, a 12-month "
+                           "dashboard, budget vs actual, yearly bills, EMI tracker and emergency fund.",
+            "url": site + "/download/xlsx/", "mainEntityOfPage": page_url,
+            "encodingFormat": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            "inLanguage": "en-IN", "isAccessibleForFree": True, "license": site + "/privacy/",
+            "author": {"@id": site + "/#org"}}
 
 
 def calc_jsonld(site, slug, c):
@@ -1705,7 +1818,7 @@ def features_jsonld(site):
     return _ld(
         {"@context": "https://schema.org", "@type": "WebPage", "name": FEATURES_PAGE["title"], "url": url,
          "description": FEATURES_PAGE["description"], "isPartOf": {"@id": site + "/#website"}},
-        {"@type": "WebApplication", "name": NAME, "url": site + "/", "applicationCategory": "FinanceApplication",
+        {"@type": "WebApplication", "name": NAME, "alternateName": ALT_NAMES, "url": site + "/", "applicationCategory": "FinanceApplication",
          "operatingSystem": "Any (web browser)", "isAccessibleForFree": True, "offers": _free_offers(),
          "featureList": [p for f in FEATURES for p in f[3]], "publisher": {"@id": site + "/#org"}},
         _crumbs(site, "Features", "/features/"),

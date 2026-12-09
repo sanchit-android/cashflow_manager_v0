@@ -1696,6 +1696,14 @@ body.chat-active #root[data-view="home"] #summary, body.chat-active .pins-home {
 }
 @media (max-width: 480px) { .su-grid { grid-template-columns: 1fr; } }
 .su-more { padding: 6px 0 0 32px; }
+/* One-number setup card: a field and its button on one line; wraps on narrow phones. */
+.su-one { display: flex; gap: 10px; align-items: flex-end; flex-wrap: wrap; }
+.su-one > div { flex: 1 1 200px; min-width: 0; }
+.su-one input { width: 100%; }
+.su-entry { margin: 12px 0 0; padding-top: 10px; border-top: 1px solid var(--border); }
+.su-entry .su-one input { flex: 1 1 200px; width: auto; min-width: 0; }
+.su-sheet { margin: 8px 0 0; display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; }
+.local-bar.attn { border-left-color: var(--bad); box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 25%, transparent); }
 
 
 /* ================= Phones: layout, solid bars, tap targets (MOBILE-UX-AUDIT phase 2) ================= */

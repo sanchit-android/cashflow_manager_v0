@@ -182,7 +182,7 @@ class CalculatorTests(TestCase):
             self.assertContains(r, "Related guides")
             self.assertContains(r, '<html lang="en">')
         home = self.client.get("/")
-        self.assertEqual(len(seo.GUIDES), 16)
+        self.assertEqual(len(seo.GUIDES), 17)
         for slug, g in seo.GUIDES.items():
             self.assertContains(home, f'href="/{slug}/"')
             r = self.client.get(f"/{slug}/")
@@ -302,6 +302,45 @@ class CalculatorTests(TestCase):
         self.assertContains(demo, 'id="demo-reset"')
         self.assertContains(demo, "Live demo")
         self.assertFalse(UsageDaily.objects.filter(event="demo:open").exists())
+
+
+class SearchSnippetTests(TestCase):
+    """Titles must fit in Google's ~60 characters, or the words people searched for get cut off."""
+
+    def _title(self, html):
+        import re
+        return re.search(r"<title>(.*?)</title>", html, re.S).group(1)
+
+    def test_titles_fit_and_lead_with_the_search(self):
+        from html import unescape
+        from . import seo
+        pages = [f"/{slug}/" for slug in seo.GUIDES] + [f"/calculators/{slug}/" for slug in seo.CALCULATORS] + \
+            ["/", "/calculators/", "/themes/", "/features/"]
+        for path in pages:
+            t = unescape(self._title(self.client.get(path).content.decode()))
+            self.assertLessEqual(len(t), 60, f"{path}: {t!r}")
+        t = self._title(self.client.get("/emi-budget-planner-india/").content.decode())
+        self.assertEqual(t, "EMI Budget Planner India: How Much EMI Can I Afford?")
+        self.assertIn("| PlannedOut", self._title(self.client.get("/freelance-irregular-income-budget/").content.decode()))
+
+    def test_brand_alternate_names(self):
+        home = self.client.get("/")
+        self.assertContains(home, '"alternateName": ["Planned Out"')
+        self.assertIn("Planned Out", self._title(home.content.decode()))
+
+    def test_template_page_offers_the_download_and_income_table(self):
+        r = self.client.get("/indian-household-budget-template/")
+        self.assertContains(r, '"@type": "DigitalDocument"')
+        self.assertContains(r, "What's inside the Excel template")
+        self.assertContains(r, "Indian household budget by income")
+        self.assertContains(r, "/app?local=1&amp;start=import&amp;from=indian-household-budget-template")
+        self.assertContains(self.client.get("/emi-budget-planner-india/"), 'href="/indian-household-budget-template/"')
+        self.assertNotContains(self.client.get("/sinking-funds-guide/"), "DigitalDocument")
+
+    def test_upi_guide(self):
+        r = self.client.get("/upi-expense-tracker-without-sms/")
+        self.assertContains(r, '<html lang="en-IN">')
+        self.assertContains(r, "without SMS")
 
 
 @override_settings(OWNER_EMAIL=OWNER, GSC_SERVICE_ACCOUNT_JSON="{}")
@@ -482,3 +521,56 @@ class ChatMissTests(TestCase):
         d = self.client.get("/api/admin/chat?internal=1").json()
         self.assertEqual((d["total"], d["with_internal"]), (2, True))
         self.assertTrue(next(r for r in d["recent"] if r["text"] == "tester msg")["internal"])
+
+
+class ActivationTests(TestCase):
+    """Sign-ups start without a passphrase, and people who added nothing get one reminder email."""
+
+    def _user(self, email, days_ago):
+        from datetime import timedelta
+        from django.utils import timezone
+        u = User.objects.create(username=email, email=email)
+        User.objects.filter(id=u.id).update(date_joined=timezone.now() - timedelta(days=days_ago))
+        return u
+
+    def test_signed_in_without_vault_gets_the_pending_bar(self):
+        from .models import Vault
+        u = self._user("new@example.com", 0)
+        self.client.force_login(u)
+        r = self.client.get("/app")
+        self.assertContains(r, 'id="protect-now"')
+        self.assertNotContains(r, "Lock your data with a passphrase")
+        Vault.objects.create(user=u, kdf={}, salt="s", wrapped_key="w")
+        self.assertNotContains(self.client.get("/app"), 'id="protect-now"')
+
+    def test_reminder_goes_once_to_people_who_added_nothing(self):
+        from django.core import mail
+        from django.core.management import call_command
+        from .models import Vault
+        idle = self._user("idle@example.com", 2)
+        self._user("brand-new@example.com", 0)  # too soon
+        self._user("old@example.com", 30)  # too old: never email the back catalogue
+        busy = self._user("busy@example.com", 2)
+        UsageDaily.objects.create(day=busy.date_joined.date(), user_id=busy.id, event="save:transaction", count=3)
+        vaulted = self._user("vault@example.com", 3)
+        Vault.objects.create(user=vaulted, kdf={}, salt="s", wrapped_key="w")
+        call_command("nudge_inactive", stdout=open("/dev/null", "w"))
+        self.assertEqual([m.to for m in mail.outbox], [[idle.email]])
+        self.assertIn("450 groceries", mail.outbox[0].body)
+        call_command("nudge_inactive", stdout=open("/dev/null", "w"))
+        self.assertEqual(len(mail.outbox), 1)
+
+    @override_settings(OWNER_EMAIL=OWNER)
+    def test_admin_counts_device_entries_and_lists_due(self):
+        owner = User.objects.create(username=OWNER, email=OWNER)
+        u = self._user("pending@example.com", 2)
+        UsageDaily.objects.create(day=u.date_joined.date(), user_id=u.id, event="save:transaction", count=4)
+        self.client.force_login(owner)
+        b = self.client.get("/api/admin/business?days=30").json()
+        funnel = {r["label"]: r["value"] for r in b["funnel"]}
+        self.assertEqual(funnel["Added a transaction"], 1)
+        self.assertEqual(funnel["Set a passphrase (backed up)"], 0)
+        row = next(r for r in b["top_users"] if r["email"] == u.email)
+        self.assertEqual(row["transactions"], 4)
+        self.assertIn("came_from", row)
+        self.assertEqual(self.client.get("/api/admin/nudges").json()["due"], 0)

@@ -57,6 +57,9 @@ export const store = {
   isDemo: typeof location !== "undefined" && new URLSearchParams(location.search).get("demo") === "1",
   // No account yet: data is kept, encrypted, in this browser only (see local.js).
   isLocal: !(typeof location !== "undefined" && new URLSearchParams(location.search).get("demo") === "1") && isLocalMode(),
+  // Signed in but no vault (passphrase) yet: works exactly like isLocal until the passphrase is set, then the
+  // browser records move into the account (app.js importLocalScreen). The server never sees plaintext.
+  pendingVault: false,
   rows: new Map(), // id -> { id, type, period, version, deleted, data }
   lastSync: null,
 
@@ -88,6 +91,7 @@ export const store = {
     }
     const r = await api("/api/vault");
     this.email = r.email; this.vault = r.vault; this.isAdmin = !!r.is_admin;
+    if (!r.vault) { this.pendingVault = true; this.isLocal = true; }
     return r;
   },
 

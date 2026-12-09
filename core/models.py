@@ -230,3 +230,13 @@ class PaymentEvent(models.Model):
 
     class Meta:
         constraints = [models.UniqueConstraint(fields=["provider", "event_id"], name="uniq_payment_event")]
+
+
+class Nudge(models.Model):
+    """A one-time reminder email already sent to a user (see core/nudge.py), so it never goes twice."""
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="nudges")
+    kind = models.CharField(max_length=32)  # "inactive-24h"
+    sent_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["user", "kind"], name="uniq_nudge_user_kind")]

@@ -4,7 +4,29 @@ const S = (v) => ({ v, s: 1 });
 const INR = (v) => ({ v: String(v), f: "inr" });
 const SUMF = (range) => ({ v: `=SUM(${range})`, f: "inr", b: 1 });
 
+const SUMB = (bucket) => ({ v: `=SUMIF($D$2:$D$60,"${bucket}",$E$2:$E$60)`, f: "inr" });
+
 export const TEMPLATES = [
+  {
+    // Same buckets as the free Excel template on /indian-household-budget-template/, on one tab (free plan: 1 tab).
+    key: "household", name: "Household budget", sub: "Indian family month in ₹", tint: "#DDEBD8",
+    tabs: [{
+      name: "Budget", widths: { 1: 90, 2: 210, 3: 110, 4: 130, 5: 110, 6: 24, 7: 190, 8: 120 },
+      rows: [
+        [B("Date"), B("Description"), B("Category"), B("Bucket"), B("Amount"), "", B("This month"), B("₹")],
+        ["01-Dec", "Salary (in-hand)", "Salary", "Regular income", INR(100000), "", "Income", SUMB("Regular income")],
+        ["03-Dec", "Flat rent", "Rent", "Monthly fixed", INR(24000), "", "Monthly fixed", SUMB("Monthly fixed")],
+        ["05-Dec", "Cook & househelp", "Household", "Monthly fixed", INR(5500), "", "Day to day", SUMB("Day to day")],
+        ["05-Dec", "Car loan EMI", "EMI", "Monthly fixed", INR(9000), "", "Yearly bills", SUMB("Yearly bill")],
+        ["08-Dec", "School tuition & bus", "Education", "Monthly fixed", INR(6500), "", "Investments", SUMB("Investment")],
+        ["10-Dec", "Mutual fund SIP", "Investment", "Investment", INR(15000), "", B("Left in the bank"), { v: "=H2-H3-H4-H5-H6", f: "inr", b: 1 }],
+        ["11-Dec", "Groceries", "Grocery", "Day to day", INR(6200), "", B("Savings rate"), { v: "=IF(H2=0,0,(H6+H7)/H2)", f: "pct", b: 1 }],
+        ["12-Dec", "Electricity & gas", "Utilities", "Day to day", INR(2800), "", "", ""],
+        ["15-Dec", "Petrol", "Vehicle", "Day to day", INR(3500), "", "Buckets: Regular income, Monthly fixed, Day to day, Yearly bill, Investment", ""],
+        ["20-Dec", "Car insurance renewal", "Insurance", "Yearly bill", INR(14000), "", "", ""],
+      ],
+    }],
+  },
   {
     key: "emergency", name: "Family emergency file", sub: "Accounts, policies, nominees", tint: "#F6D9C8",
     tabs: [{

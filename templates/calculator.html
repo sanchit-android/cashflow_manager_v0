@@ -1,5 +1,5 @@
 {% extends "base.html" %}{% load static %}
-{% block title %}{{ c.title }} | PlannedOut{% endblock %}
+{% block title %}{{ c.title }}{% if c.title|length <= 47 %} | PlannedOut{% endif %}{% endblock %}
 {% block description %}{{ c.description }}{% endblock %}
 {% block og_title %}{{ c.title }}{% endblock %}
 {% block og_description %}{{ c.description }}{% endblock %}

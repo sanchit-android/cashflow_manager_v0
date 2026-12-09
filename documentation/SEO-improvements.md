@@ -72,6 +72,29 @@ Context: `/calculators/savings-runway/` was first result on page 7. For a site t
 
 ---
 
+## Search Console review (9 Dec 2026)
+
+Last 3 months: 1,113 impressions, 48 clicks, almost all India. `/indian-household-budget-template/` earns nearly every click (46 from 581 impressions, 7.9%, avg position 11) and 16 clicks from 171 impressions in Google's AI features. Everything else shows up but isn't clicked.
+
+**Why the template page works (copy this):** the slug, title and H1 match the search word for word; the page hands over a real `.xlsx` above the fold with no email; it's specific to India (househelp, society maintenance, SIPs, lakh format, worked ₹ example); the FAQ answers first.
+
+**Two different problems on the other pages:**
+- *Ranking* (position 40–80, e.g. emergency fund and 50/30/20 calculators): tags won't help. They need depth (the 800–1,200-word calculator explanations below) and links.
+- *Clicks* (position 6–17 with 0 clicks, e.g. EMI, festival/wedding, freelance, and "monthly budget planner excel in rupees" at 6.9): fixed with titles and descriptions that lead with the search and promise something concrete.
+
+| Status | Change |
+|---|---|
+| ✅ | Every guide/calculator/hub title ≤ 60 characters. " \| PlannedOut" is only added when it still fits (`templates/guide.html`, `calculator.html`, `themes.html`, `calculators.html`); a test checks every public page (`SearchSnippetTests`) |
+| ✅ | Template page: "Indian Household Budget Template: Free Excel Download (₹)" (was "Excel-*Style*", which told searchers it isn't a real Excel file); "What's inside" list; FAQs taken from real searches; `DigitalDocument` JSON-LD for the download (`_template_ld`) |
+| ✅ | "Indian household budget" (mid-page 2) is a research search, and `/budget-planner-india/` competed with the template page for it. Added a "budget by income: ₹30k / ₹50k / ₹1L / ₹2L" table with the NSO HCES 2023–24 figure for scale (`extra_tables`), and moved `/budget-planner-india/` to "budget planner app" searches with a link to the template |
+| ✅ | Brand search ("planned out" ranks ~14): `alternateName: ["Planned Out", …]` on Organization, WebSite and WebApplication; homepage title "PlannedOut (Planned Out): …" |
+| ✅ | New guide `/upi-expense-tracker-without-sms/` for the AI-mode prompts ("private expense app for UPI users… no cloud", "parses SBI/PhonePe SMS on-device"), honest that we don't read SMS: paste alerts or type a line instead |
+| ✅ | EMI, festival and budget-planner guides link to the template (`sheet_link`); EMI and festival descriptions lead with the answer |
+| ✅ | Template rebuilt (`scripts/make_templates.py`, openpyxl from `requirements-dev.txt`): Start here, Transactions (dropdowns), Dashboard (12 months + charts), Budget vs actual, Yearly bills, EMI tracker, Emergency fund. Import picks the "Transactions" sheet (`pickDataSheet`) |
+| ⬜ | A screenshot of the template's Dashboard on the template page (take one in Excel/Sheets and add it to `GUIDE_SHOTS`) |
+| ⬜ | Check the "indian household budget" results page by hand in 2–4 weeks; compare click rate per page in Search Console |
+| ⬜ | Verify the HCES 2023–24 per-person figures (~₹7,000 urban, ~₹4,100 rural) against the MoSPI factsheet before relying on them |
+
 ## What we can do in code (status & roadmap)
 
 | Status | # | Task | Why it helps | Effort |

@@ -708,6 +708,21 @@ def _group(pairs):
 TAB_NAMES = ["month", "year", "insights", "plan", "accounts", "savings", "import", "settings"]
 
 
+def _signup_source(user_id):
+    """Where a user first came from: the earliest page view by the same visitor on the day they first showed up
+    signed in (visitor ids are per day). e.g. "search: google → /indian-household-budget-template/"."""
+    first = PageView.objects.filter(user_id=user_id).order_by("created_at").values("visitor", "created_at").first()
+    if not first:
+        return ""
+    day_start = first["created_at"] - timedelta(hours=24)
+    pv = PageView.objects.filter(visitor=first["visitor"], created_at__gte=day_start, created_at__lte=first["created_at"]) \
+        .exclude(path__startswith="/api/").order_by("created_at").values("source", "source_name", "path").first()
+    if not pv:
+        return ""
+    src = pv["source"] + (f": {pv['source_name']}" if pv["source_name"] else "")
+    return f"{src} → {pv['path']}"
+
+
 @require_GET
 @admin_required
 def business(request):
@@ -727,8 +742,16 @@ def business(request):
     for uid, typ, n in live.values_list("user_id", "type").annotate(n=Count("id")):
         per_user_type[uid][typ] = n
     months_per_user = dict(live.filter(type="transaction").values_list("user_id").annotate(n=Count("period", distinct=True)))
-    onboarded = {u for u, c in per_user_type.items() if c.get("settings")}
-    with_tx = {u for u, c in per_user_type.items() if c.get("transaction")}
+    # Signed-in users without a passphrase yet keep entries on their device (app.js pendingVault), so the server
+    # has no records for them; their anonymous event counts ("save:transaction") still show what they did.
+    ev_users_all = defaultdict(set)
+    for uid, ev in UsageDaily.objects.filter(user_id__isnull=False, event__in=("save:transaction", "save:settings", "funnel:setup-defaults")) \
+            .exclude(user_id__in=internal_ids).values_list("user_id", "event").distinct():
+        ev_users_all[ev].add(uid)
+    tx_events = dict(UsageDaily.objects.filter(user_id__isnull=False, event="save:transaction").exclude(user_id__in=internal_ids)
+                     .values_list("user_id").annotate(n=Sum("count")))
+    onboarded = {u for u, c in per_user_type.items() if c.get("settings")} | ev_users_all["save:settings"] | ev_users_all["funnel:setup-defaults"]
+    with_tx = {u for u, c in per_user_type.items() if c.get("transaction")} | ev_users_all["save:transaction"]
     google = set(GoogleIdentity.objects.exclude(user_id__in=internal_ids).values_list("user_id", flat=True))
 
     usage = list(UsageDaily.objects.filter(day__gte=start - timedelta(days=35)).exclude(user_id__in=internal_ids).values("day", "user_id", "event", "count"))
@@ -778,9 +801,9 @@ def business(request):
     week_active = {u for u, ds in active_days.items() if any(d >= end - timedelta(days=6) for d in ds)}
     funnel = [
         {"label": "Signed up", "value": len(users)},
-        {"label": "Created vault", "value": len(vault_users)},
         {"label": "Finished setup", "value": len(onboarded)},
         {"label": "Added a transaction", "value": len(with_tx)},
+        {"label": "Set a passphrase (backed up)", "value": len(vault_users)},
         {"label": "Came back another day", "value": len(multi_day & set(joined))},
         {"label": "Active in last 7 days", "value": len(week_active & set(joined))},
     ]
@@ -838,10 +861,12 @@ def business(request):
         "email": u["email"], "joined": joined[u["id"]].isoformat(),
         "last_seen": max(active_days.get(u["id"]) or [joined[u["id"]]]).isoformat(),
         "days_active": len([d for d in active_days.get(u["id"], ()) if d >= start]),
-        "transactions": per_user_type[u["id"]].get("transaction", 0),
-        "months": months_per_user.get(u["id"], 0), "vault": u["id"] in vault_users,
+        "transactions": max(per_user_type[u["id"]].get("transaction", 0), tx_events.get(u["id"], 0)),
+        "months": months_per_user.get(u["id"], 0), "vault": u["id"] in vault_users, "id": u["id"],
     } for u in users), key=lambda r: (-r["days_active"], -r["transactions"]))[:25]
-    stalled = sum(1 for u in users if u["id"] not in vault_users and joined[u["id"]] < end - timedelta(days=1))
+    for r in top_users:
+        r["came_from"] = _signup_source(r.pop("id"))
+    stalled = sum(1 for u in users if u["id"] not in vault_users and u["id"] not in with_tx and joined[u["id"]] < end - timedelta(days=1))
     dormant = sum(1 for u in users if u["id"] in with_tx
                   and max(active_days.get(u["id"]) or [joined[u["id"]]]) < end - timedelta(days=30))
 
@@ -1162,3 +1187,14 @@ def search_queries(request):
                              "totals": {"clicks": 0, "impressions": 0, "ctr": 0, "position": None, "queries": 0},
                              "queries": [], "pages": [], "query_pages": []})
 
+
+
+@require_http_methods(["GET", "POST"])
+@admin_required
+def nudges(request):
+    """GET: who would get the one-time "add your first entry" email now. POST: send it to them."""
+    from . import nudge
+    from .models import Nudge
+    sent = nudge.send_due(dry_run=request.method == "GET")
+    return JsonResponse({"due" if request.method == "GET" else "sent": len(sent),
+                         "total_sent": Nudge.objects.filter(kind=nudge.KIND).count()})
