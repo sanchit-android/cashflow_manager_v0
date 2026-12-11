@@ -45,13 +45,14 @@ function sheetXml(tab, valueOf) {
     const p = parseAddr(a); const raw = rawOf(cell);
     if (!p || raw == null || raw === "") continue;
     if (!byRow.has(p.r)) byRow.set(p.r, []);
-    byRow.get(p.r).push([p.c, a, raw]);
+    byRow.get(p.r).push([p.c, a, raw, !!(cell && typeof cell === "object" && cell.f === "text")]);
   }
   const hideR = new Set(tab.hideRows || []), hideC = new Set(tab.hideCols || []); // hidden by hand stay hidden in Excel
   for (const r of hideR) if (!byRow.has(r)) byRow.set(r, []);
   const rows = [...byRow.keys()].sort((x, y) => x - y).map((r) => {
-    const cells = byRow.get(r).sort((x, y) => x[0] - y[0]).map(([, a, raw]) => {
+    const cells = byRow.get(r).sort((x, y) => x[0] - y[0]).map(([, a, raw, text]) => {
       const s = String(raw);
+      if (text) return `<c r="${a}" t="inlineStr"><is><t xml:space="preserve">${xml(s)}</t></is></c>`; // Text format: never a formula or number
       if (s.length > 1 && s[0] === "=") {
         const v = valueOf(tab.id, a);
         const cached = typeof v === "number" ? `<v>${v}</v>` : typeof v === "boolean" ? `<v>${v ? 1 : 0}</v>` : "";

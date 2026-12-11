@@ -357,3 +357,65 @@ test("sort: custom sort by several levels", async () => {
   const out = Object.fromEntries(ch.map((x) => [x.a, x.after]));
   assert.deepEqual([out.A1, out.B1, out.A2, out.B2, out.A3, out.B3, out.A4, out.B4], ["Food", 50, "Food", 20, "Rent", 900, "Rent", 100]);
 });
+
+test("borders: shared edges are stored once (bottom / right), top / left only in row 1 / column A", async () => {
+  const { borderChanges } = await import("../static/js/sheets/editing.js");
+  const apply = (cells, ch) => { const out = { ...cells }; for (const x of ch) { if (x.after == null) delete out[x.a]; else out[x.a] = x.after; } return out; };
+  // All borders on B2:C3: inside + right/bottom on the range, top via row 1's bottom, left via column A's right
+  const all = apply({ B2: "5" }, borderChanges({ B2: "5" }, { ca: 2, cb: 3, ra: 2, rb: 3 }, "all"));
+  assert.deepEqual(all.B2, { v: "5", bd: { b: 1, r: 1 } });
+  assert.deepEqual(all.C3, { bd: { b: 1, r: 1 } });
+  assert.deepEqual(all.B1, { bd: { b: 1 } });
+  assert.deepEqual(all.A3, { bd: { r: 1 } });
+  // At the sheet edge, top / left live on the cell itself
+  const edge = apply({}, borderChanges({}, { ca: 1, cb: 1, ra: 1, rb: 1 }, "thickOutside"));
+  assert.deepEqual(edge.A1, { bd: { t: 2, l: 2, b: 2, r: 2 } });
+  // No border clears the range and the shared edges, and an empty formatted cell disappears
+  const none = apply(all, borderChanges(all, { ca: 2, cb: 3, ra: 2, rb: 3 }, "none"));
+  assert.equal(none.B2, "5");
+  assert.equal(none.B1, undefined);
+  assert.equal(none.A3, undefined);
+  assert.equal(none.C3, undefined);
+  // Bottom keeps other formats
+  const bot = apply({ A1: { v: "x", b: 1 } }, borderChanges({ A1: { v: "x", b: 1 } }, { ca: 1, cb: 1, ra: 1, rb: 1 }, "thickBottom"));
+  assert.deepEqual(bot.A1, { v: "x", b: 1, bd: { b: 2 } });
+});
+
+test("format conversion: text amounts and dates to numbers; numbers to Text format the engine won't parse", async () => {
+  const { parseLooseNumber, parseDateText, convertToNumber, convertToText, fontStack } = await import("../static/js/sheets/editing.js");
+  const { Calc, toSerial } = await import("../static/js/sheets/formula.js");
+  assert.equal(parseLooseNumber("Rs. 1,23,456.78"), 123456.78);
+  assert.equal(parseLooseNumber("(450.00)"), -450);
+  assert.equal(parseLooseNumber("450.00-"), -450);
+  assert.equal(parseLooseNumber("INR 2,000"), 2000);
+  assert.equal(parseLooseNumber("12.5%"), 0.125);
+  assert.equal(parseLooseNumber("UPI/123"), null);
+  assert.equal(parseDateText("05/12/2026"), toSerial(2026, 12, 5)); // day first
+  assert.equal(parseDateText("5-Dec-26"), toSerial(2026, 12, 5));
+  assert.equal(parseDateText("2026-12-05"), toSerial(2026, 12, 5));
+  assert.equal(parseDateText("31/02/2026"), null);
+  assert.deepEqual(convertToNumber("Rs. 450"), "450");
+  assert.deepEqual(convertToNumber({ v: "05/12/2026", b: 1 }), { v: String(toSerial(2026, 12, 5)), b: 1, f: "date" });
+  assert.deepEqual(convertToNumber({ v: "1,200", f: "text" }), "1200");
+  assert.equal(convertToNumber("450"), null); // already a number: nothing to do
+  assert.equal(convertToNumber("=A1"), null);
+  assert.deepEqual(convertToText("0123", 123, "123"), { v: "0123", f: "text" });
+  assert.deepEqual(convertToText({ v: "46361", f: "date" }, 46361, "05 Dec 2026"), { v: "05 Dec 2026", f: "text" });
+  // Text format: the engine keeps the raw text, even "=..." and numbers
+  const cells = { A1: { v: "0123", f: "text" }, A2: { v: "=1+1", f: "text" }, A3: "0123" };
+  const calc = new Calc(() => ({ id: "t", name: "S", cells }));
+  assert.equal(calc.value("t", "A1"), "0123");
+  assert.equal(calc.value("t", "A2"), "=1+1");
+  assert.equal(calc.value("t", "A3"), 123);
+  assert.equal(fontStack("arial"), "Arial, Helvetica, sans-serif");
+  assert.equal(fontStack("x;color:red"), "");
+});
+
+test("export: Text-format cells go out as text, even when they look like a formula", async () => {
+  const { toXlsx } = await import("../static/js/sheets/export.js");
+  const out = toXlsx([{ id: "t", name: "S", cells: { A1: { v: "=1+1", f: "text" }, A2: { v: "0123", f: "text" } } }], (t, a) => ({ A1: "=1+1", A2: "0123" })[a]);
+  const text = new TextDecoder().decode(out instanceof Uint8Array ? out : new Uint8Array(await out.arrayBuffer()));
+  assert.ok(text.includes('<c r="A1" t="inlineStr"><is><t xml:space="preserve">=1+1</t></is></c>'));
+  assert.ok(!text.includes("<f>1+1</f>"));
+  assert.ok(text.includes('<t xml:space="preserve">0123</t>'));
+});

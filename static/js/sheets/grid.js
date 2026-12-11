@@ -13,7 +13,7 @@ import { sortChanges, usedSize } from "./sort.js";
 import { hiddenRows, columnValues, activeColumns, rowIndex, rowAt } from "./filter.js";
 import { callAt, hintParts, nameAt, signature } from "./fnhelp.js";
 import { duplicateCells } from "./data.js";
-import { hasFmt, tidy, fillChanges, transpose, shiftCells, shiftKeys, hideSpan, unhideNear, shiftList, unionSorted, fitWidth, clampZoom, fitZoom } from "./editing.js";
+import { hasFmt, tidy, fillChanges, transpose, shiftCells, shiftKeys, hideSpan, unhideNear, shiftList, unionSorted, fitWidth, clampZoom, fitZoom, fontStack } from "./editing.js";
 
 const ROW_H = 28, HEAD_H = 26, ROWHEAD_W = 46, DEF_W = 104, OVERSCAN = 4;
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
@@ -93,6 +93,19 @@ export function mountGrid(host, opts) {
   const vH = () => scroll.clientHeight / S.z, vW = () => scroll.clientWidth / S.z;
   const pos = (c, r) => { const f = fz(); return { left: x0(c) + (c <= f.c ? sL() : 0), top: y0(r) + (r <= f.r ? sT() : 0) }; };
 
+  // Borders (cell.bd): bottom / right replace the gridline exactly; top / left (row 1 / column A only) are drawn inside.
+  const borderCss = (cell) => {
+    const bd = cell && typeof cell === "object" && cell.bd; if (!bd) return "";
+    const w = (x) => (x === 2 ? 2 : 1), line = "var(--grid-border, var(--text))";
+    let css = "";
+    if (bd.b) css += `border-bottom:${w(bd.b)}px solid ${line};`;
+    if (bd.r) css += `border-right:${w(bd.r)}px solid ${line};`;
+    const sh = [];
+    if (bd.t) sh.push(`inset 0 ${w(bd.t)}px 0 ${line}`);
+    if (bd.l) sh.push(`inset ${w(bd.l)}px 0 0 ${line}`);
+    if (sh.length) css += `box-shadow:${sh.join(",")};`;
+    return css;
+  };
   function draw() {
     S.raf = 0;
     const st = sT(), sl = sL(), vh = vH(), vw = vW();
@@ -114,8 +127,8 @@ export function mountGrid(host, opts) {
       const at = `style="left:${x0(c)}px;top:${y0(r)}px;width:${width(c)}px;"`; // ends in ";" so formats can be appended
       if (cell == null) return `<div class="${cls}" ${at}></div>`;
       if ((rawOf(cell) === "" || rawOf(cell) == null) && !(typeof cell === "object" && cell.s)) {
-        // An empty cell can still carry a fill (Excel lets you colour blank cells).
-        const bg = typeof cell === "object" && cell.bg && /^#[0-9a-f]{3,8}$/i.test(cell.bg) ? `background:${cell.bg};` : "";
+        // An empty cell can still carry a fill and borders (Excel lets you format blank cells).
+        const bg = (typeof cell === "object" && cell.bg && /^#[0-9a-f]{3,8}$/i.test(cell.bg) ? `background:${cell.bg};` : "") + borderCss(cell);
         return `<div class="${cls}" ${bg ? at.replace(/"$/, bg + '"') : at}></div>`;
       }
       const v = calc.value(tab.id, a);
@@ -134,6 +147,8 @@ export function mountGrid(host, opts) {
         if (cell.fs) css += `font-size:${+cell.fs * 1.2}px;`;
         if (cell.fc && /^#[0-9a-f]{3,8}$/i.test(cell.fc)) css += `color:${cell.fc};`;
         if (cell.bg && /^#[0-9a-f]{3,8}$/i.test(cell.bg)) css += `background:${cell.bg};`;
+        if (cell.ff && fontStack(cell.ff)) css += `font-family:${fontStack(cell.ff).replace(/"/g, "'")};`;
+        css += borderCss(cell);
       }
       return `<div class="${cls}" ${css ? at.replace(/"$/, css + '"') : at}>${esc(shown)}</div>`;
     };
@@ -238,7 +253,7 @@ export function mountGrid(host, opts) {
     const hex = (v) => (v && /^#[0-9a-f]{3,8}$/i.test(v) ? v : "");
     Object.assign(edit.style, {
       left: p.left - 1 + "px", top: p.top - 1 + "px", height: ROW_H + 1 + "px",
-      fontWeight: o.b ? "700" : "", fontStyle: o.i ? "italic" : "", fontSize: o.fs ? +o.fs * 1.2 + "px" : "",
+      fontWeight: o.b ? "700" : "", fontStyle: o.i ? "italic" : "", fontSize: o.fs ? +o.fs * 1.2 + "px" : "", fontFamily: fontStack(o.ff),
       color: hex(o.fc), background: hex(o.bg), textAlign: o.al === "c" ? "center" : o.al === "r" ? "right" : "",
     });
     edit.value = initial != null ? initial : String(rawOf(cell) ?? "");
@@ -687,7 +702,7 @@ export function mountGrid(host, opts) {
         const cell = cellAt(addr(c, r)); if (cell == null || S.hiddenSet.has(r)) continue;
         const t = shownText(c, r); if (!t) continue;
         const o = typeof cell === "object" ? cell : {};
-        mctx.font = `${o.i ? "italic " : ""}${o.b ? 700 : 400} ${o.fs ? +o.fs * 1.2 : 13.5}px ${fam}`;
+        mctx.font = `${o.i ? "italic " : ""}${o.b ? 700 : 400} ${o.fs ? +o.fs * 1.2 : 13.5}px ${fontStack(o.ff) || fam}`;
         ws.push(mctx.measureText(t).width + 12 * (o.ind || 0));
       }
       if (ws.length) next[c] = fitWidth(ws); else delete next[c];

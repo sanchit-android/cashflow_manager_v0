@@ -159,7 +159,7 @@ const flat = (pal) => { const seen = new Set(), out = []; for (const [, rows] of
 export const FILL_COLORS = [["", "No fill"], ...flat(FILL_PALETTE)];
 export const FONT_COLORS = [["", "Automatic"], ...flat(FONT_PALETTE)];
 const swatches = (pre, list) => list.map(([v, l]) => ({ id: `${pre}.${v ? v.slice(1) : "none"}`, label: l, swatch: v || null }));
-const NUM_FORMATS = [["", "General"], ["num", "Number (1,000)"], ["inr", "Currency ₹"], ["usd", "Currency $"], ["pct", "Percent"], ["date", "Date"]];
+const NUM_FORMATS = [["", "General"], ["num", "Number (1,000)"], ["inr", "Currency ₹"], ["usd", "Currency $"], ["pct", "Percent"], ["date", "Date"], ["text", "Text"]];
 
 export const RIBBON = [
   { id: "file", label: "File", groups: [
@@ -186,7 +186,7 @@ export const RIBBON = [
       { id: "home.painter", label: "Format Painter", icon: "painter" },
     ] },
     { label: "Font", items: [
-      { id: "home.font", label: "Font", kind: "select", width: 120, options: [["", "Nunito"]] },
+      { id: "home.font", label: "Font", kind: "select", width: 120, options: [["", "Nunito"], ["arial", "Arial"], ["calibri", "Calibri"], ["georgia", "Georgia"], ["mono", "Monospace"]], state: "ff" },
       { id: "home.size", label: "Font size", kind: "select", width: 56, options: [["9", "9"], ["10", "10"], ["", "11"], ["12", "12"], ["14", "14"], ["16", "16"], ["18", "18"]], state: "fs" },
       { id: "home.grow", label: "Increase font size", icon: "grow", iconOnly: true },
       { id: "home.shrink", label: "Decrease font size", icon: "shrink", iconOnly: true },
@@ -195,7 +195,7 @@ export const RIBBON = [
       { id: "home.italic", label: "Italic (Ctrl+I)", icon: "italic", iconOnly: true, state: "i" },
       { id: "home.underline", label: "Underline (Ctrl+U)", icon: "underline", iconOnly: true, state: "u" },
       { id: "home.strike", label: "Strikethrough (Ctrl+5)", icon: "strike", iconOnly: true, state: "x" },
-      { id: "home.borders", label: "Borders", icon: "borders", iconOnly: true, menu: [{ id: "home.borders.all", label: "All borders" }, { id: "home.borders.none", label: "No border" }] },
+      { id: "home.borders", label: "Borders", icon: "borders", iconOnly: true, menu: [{ id: "home.borders.bottom", label: "Bottom border" }, { id: "home.borders.top", label: "Top border" }, { id: "home.borders.left", label: "Left border" }, { id: "home.borders.right", label: "Right border" }, { id: "home.borders.none", label: "No border" }, { id: "home.borders.all", label: "All borders" }, { id: "home.borders.outside", label: "Outside borders" }, { id: "home.borders.thickOutside", label: "Thick outside borders" }, { id: "home.borders.thickBottom", label: "Thick bottom border" }, { id: "home.borders.topBottom", label: "Top and bottom border" }] },
       { id: "home.fill", label: "Fill colour", icon: "fill", iconOnly: true, menu: swatches("home.fill", FILL_COLORS), palette: { key: "bg", list: FILL_PALETTE, none: "No fill" } },
       { id: "home.color", label: "Font colour", icon: "fontColor", iconOnly: true, menu: swatches("home.color", FONT_COLORS), palette: { key: "fc", list: FONT_PALETTE, none: "Automatic" } },
       { id: "home.clear", label: "Clear", icon: "clear", iconOnly: true, menu: [{ id: "home.clear.all", label: "Clear all" }, { id: "home.clear.formats", label: "Clear formats" }, { id: "home.clear.contents", label: "Clear contents" }] },
@@ -227,7 +227,7 @@ export const RIBBON = [
       { id: "home.decUp", label: "Increase decimals", icon: "decUp", iconOnly: true },
       { id: "home.decDown", label: "Decrease decimals", icon: "decDown", iconOnly: true },
       { col: true },
-      { id: "home.convert", label: "Format Conversion", icon: "convert", menu: [{ id: "home.convert.num", label: "Text to number" }, { id: "home.convert.text", label: "Number to text" }] },
+      { id: "home.convert", label: "Format Conversion", icon: "convert", menu: [{ id: "home.convert.num", label: "Text to number (and text dates to dates)" }, { id: "home.convert.text", label: "Number to text" }, { note: "Understands ₹ / Rs. / INR, Indian commas, (450.00) and 450.00- as negatives, and dates like 05/12/2026 or 5 Dec 2026 (day first)." }] },
       { id: "home.fmt.plain", label: "Clear format", icon: "clear" },
     ] },
     { label: "Cells", items: [

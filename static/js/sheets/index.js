@@ -11,7 +11,7 @@ import { TEMPLATES } from "./templates.js";
 import { mountRibbon, ICONS, FILL_COLORS, FONT_COLORS } from "./ribbon.js";
 import { sortByKeys, usedSize } from "./sort.js";
 import { currentRegion, splitText, textToColumns, removeDuplicates } from "./data.js";
-import { zoomStep, clampZoom, tidy, clearFormat, clearContent, autoSumRange, autoSumCells, stepDecimals, stepFontSize, adjustRefs, findMatches, replaceText } from "./editing.js";
+import { BORDER_KINDS, borderChanges, convertToNumber, convertToText, zoomStep, clampZoom, tidy, clearFormat, clearContent, autoSumRange, autoSumCells, stepDecimals, stepFontSize, adjustRefs, findMatches, replaceText } from "./editing.js";
 
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const rawOf = (cell) => (cell && typeof cell === "object" ? cell.v : cell);
@@ -309,7 +309,7 @@ const LS_VIEW = "po-sheets-view", VIEW_DEFAULT = { fbar: true, grid: true, heads
 let viewPrefs = (() => { try { return { ...VIEW_DEFAULT, ...JSON.parse(localStorage.getItem(LS_VIEW) || "{}") }; } catch (e) { return { ...VIEW_DEFAULT }; } })();
 const saveView = () => { try { localStorage.setItem(LS_VIEW, JSON.stringify(viewPrefs)); } catch (e) { /* ignore */ } };
 const viewState = () => ({ dupes: !!(grid && grid.dupesOn()), vHl: viewPrefs.hl, vEye: viewPrefs.eye, vFs: !!(root && document.fullscreenElement === root.querySelector(".sh-ed")) });
-const cellState = (cell) => ({ ...(cell && typeof cell === "object" ? { b: cell.b, i: cell.i, u: cell.u, x: cell.x, s: cell.s, f: cell.f, al: cell.al, fs: cell.fs ? String(cell.fs) : "", bg: cell.bg, fc: cell.fc } : {}), ...viewState() });
+const cellState = (cell) => ({ ...(cell && typeof cell === "object" ? { b: cell.b, i: cell.i, u: cell.u, x: cell.x, s: cell.s, f: cell.f, al: cell.al, fs: cell.fs ? String(cell.fs) : "", ff: cell.ff || "", bg: cell.bg, fc: cell.fc } : {}), ...viewState() });
 
 function exportAs(kind, getTab) {
   const bk = bookRec(view.book), list = tabsOf(view.book).map((x) => getTab(x.id)), v = (tid, a) => calc.value(tid, a);
@@ -418,6 +418,10 @@ function mountEditorRibbon(getTab) {
     "home.cols.hide": () => hideCmd("c", true), "home.cols.unhide": () => hideCmd("c", false),
     "home.cols.width": () => widthDialog(),
     "home.cols.autofit": () => { grid.autoFit(); track("cols:autofit"); grid.focus(); },
+    // Home: font family, borders, Format Conversion (step 5)
+    "home.font": (v) => act(() => { grid.toggle("ff", v || null); track("font"); })(),
+    "home.convert.num": act(() => convertCmd("num")),
+    "home.convert.text": act(() => convertCmd("text")),
     // Data tools (step 4): duplicates, Text to Columns, Custom sort
     "data.dupes.set": act(() => {
       const r = dataRange(); if (!r) { notice("Select some data first."); return; }
@@ -446,6 +450,24 @@ function mountEditorRibbon(getTab) {
       if (!ed.requestFullscreen) { notice("This browser can't show the editor full screen."); return; }
       ed.requestFullscreen().then(() => track("view:fullscreen"), () => notice("The browser didn't allow full screen."));
     },
+  };
+  for (const k of BORDER_KINDS) actions[`home.borders.${k}`] = act(() => {
+    const r = grid.range();
+    if ((r.cb - r.ca + 1) * (r.rb - r.ra + 1) > 50000) { notice("That's a very large selection: select the cells with data first."); return; }
+    grid.applyChanges(borderChanges(tabRec(view.tab).data.cells, r, k)); track("borders:" + k);
+  });
+  // Format Conversion: only cells that exist in the selection (fast on whole-column selections).
+  const convertCmd = (to) => {
+    const r = grid.range(), cells = tabRec(view.tab).data.cells, ch = [];
+    for (const a of Object.keys(cells)) {
+      const p = parseAddr(a); if (!p || p.c < r.ca || p.c > r.cb || p.r < r.ra || p.r > r.rb) continue;
+      const cell = cells[a], v = calc.value(view.tab, a);
+      const after = to === "num" ? convertToNumber(cell) : convertToText(cell, v, displayValue(v, cell && typeof cell === "object" ? { ...cell, s: 0 } : cell));
+      if (after != null) ch.push({ a, before: cell, after });
+    }
+    if (!ch.length) { notice(to === "num" ? "Nothing to convert: no text that looks like a number or a date here." : "Nothing to convert: no plain numbers here (formulas are left alone)."); return; }
+    grid.applyChanges(ch); track("convert:" + to);
+    notice(`Converted ${ch.length} cell${ch.length === 1 ? "" : "s"} to ${to === "num" ? "numbers" : "text"}.`);
   };
   editorActions = actions;
   const setView = (k, on) => {

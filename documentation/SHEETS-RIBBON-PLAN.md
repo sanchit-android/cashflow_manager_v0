@@ -145,6 +145,16 @@ After P1 enabled tabs = File, Home, Formulas, Data, View. Since P2 (rows/columns
 - Tests: `data: current region…`, `data: text to columns…`, `data: duplicates…`, `sort: custom sort…`. 116/116 pass, build OK.
 - **To check in a browser:** paste a real bank statement CSV into one column and split it; dialog layout on a phone; Remove duplicates with a filter on.
 
+**Built 11 Dec (step 5: borders, font family, Format Conversion), not yet browser-checked:**
+- **Borders** (Home › Font › Borders ▾): bottom, top, left, right, none, all, outside, thick outside, thick bottom, top and bottom. `cell.bd = { b, r, t, l }` (1 thin, 2 thick). Each cell owns its bottom and right edges, so a shared edge is stored once and drawn on the gridline (a top edge = the bottom of the cell above; `t` / `l` only in row 1 / column A). `borderChanges` in `editing.js`; one undo step. Blank cells can carry borders. Border colour ⬜. Not in .xlsx export yet ⬜ (export writes no styles at all).
+- **Font family** select: Nunito (app font), Arial, Calibri, Georgia, Monospace. `cell.ff` is a key from `FONT_STACKS`, never free text (no CSS injection). The in-cell editor and AutoFit use it.
+- **Text number format** (`f: "text"`, in the Format select): the engine returns the raw text as is: no number parsing, no formula. The .xlsx export writes such cells as text.
+- **Format Conversion ▾** Text to number: bank-statement amounts (`Rs. 1,23,456.78`, `INR 2,000`, `(450.00)` and `450.00-` as negatives, `12.5%`) and text dates, day first (`05/12/2026`, `5-Dec-26`, `2026-12-05`, `5 Dec 2026`) → date serial with Date format. Number to text: Text format, keeping the raw number (dates keep their shown text). Formulas are left alone. Works on the cells that exist in the selection, so whole-column selections are fast.
+- Tracking: `sheets:borders:<kind>|font|convert:<num|text>`.
+- Tests: `borders:`, `format conversion:`, `export: Text-format cells`. 119/119 pass, build OK.
+- **To check in a browser:** thick borders next to frozen-pane lines, borders with gridlines off, Georgia / Calibri fallbacks on Mac.
+- **Next steps:** 6 = Wrap Text with variable row heights (Row height…, AutoFit row height, Top/Middle/Bottom align). 7 = Merge cells.
+
 ---
 
 ## P2 — Home tab (primary)
@@ -160,13 +170,13 @@ After P1 enabled tabs = File, Home, Formulas, Data, View. Since P2 (rows/columns
 ### Font
 | Button | Status | Notes |
 |---|---|---|
-| Font family select | ⬜ | Small curated list (Nunito, Arial, Calibri-like, Mono). |
+| Font family select | 🧪 | `cell.ff` key: Nunito, Arial, Calibri, Georgia, Monospace. |
 | Font size select, A+ / A− | 🧪 | `cell.fs`, sizes 9–18 (11 = default, not stored). |
 | Bold | 🧪 | Exists. |
 | Italic | 🧪 | Exists (`cell.i`). |
 | Underline ▾ | 🧪 | `cell.u`, Ctrl+U. Single underline only. |
 | Strikethrough | 🧪 | Stored as `cell.x` (`s` is secret). Ctrl+5. |
-| Borders ▾ (all, outside, bottom, top, none) | ⬜ | Draw on canvas. |
+| Borders ▾ (all, outside, bottom, top, none) | 🧪 | Plus left, right, thick outside, thick bottom, top and bottom. `cell.bd`, shared edges stored once. Colour and line styles ⬜. |
 | Fill colour ▾ | 🧪 | `cell.bg`. Excel-style palette (`FILL_PALETTE`): 10 theme colours × tints/shades, 10 standard, 6 soft pastels, No fill, More colours… (custom picker → `home.fill.custom`). The current cell's colour is ringed in the menu and shown on the button's colour bar. Blank cells can be filled. |
 | Font colour ▾ | 🧪 | `cell.fc`. Same palette (`FONT_PALETTE`) with our 6 inks + Automatic and More colours… (`home.color.custom`). Current colour ringed + shown on the button bar. |
 | Clear ▾ (all, formats, contents) | 🧪 | Clear formats keeps the secret flag. |
@@ -184,10 +194,10 @@ After P1 enabled tabs = File, Home, Formulas, Data, View. Since P2 (rows/columns
 ### Number
 | Button | Status | Notes |
 |---|---|---|
-| Format select (General, Number, Currency ₹/$, Accounting, Date, Time, Percent, Text) | 🟡 | Select built (`home.numfmt`) and follows the active cell (see P1). Accounting, Time and Text formats ⬜. |
+| Format select (General, Number, Currency ₹/$, Accounting, Date, Time, Percent, Text) | 🟡 | Select built (`home.numfmt`) and follows the active cell (see P1). Text 🧪. Accounting and Time ⬜. |
 | Currency ▾, %, Thousands (1,000) | 🧪 | Exist as separate buttons. |
 | Increase / Decrease decimals | 🧪 | `cell.dp` 0–8, works with every number format. |
-| Format Conversion ▾ (text→number, number→text) | ⬜ | Useful after paste from bank statements. |
+| Format Conversion ▾ (text→number, number→text) | 🧪 | Text → number also turns text dates (day first) into dates; Number → text uses the Text format. |
 
 ### Cells / Rows and Columns
 | Button | Status | Notes |
@@ -253,7 +263,7 @@ Today: right-click or double-click a tab opens a small menu (`tabMenu()` in `ind
 | Sort & Filter › Sort ▾ → Custom Sort (multi-column, header toggle) | 🧪 | `sortByKeys`, up to 3 levels. Also in Home › Sort ▾. |
 | Highlight Duplicates ▾ | 🧪 | Temporary highlight (not saved); ignores case, blanks and secret cells. |
 | Manage Duplicates ▾ (remove duplicates) | 🧪 | Dialog: header toggle, key columns. Secret keys are never duplicates. |
-| Text to Columns ▾ (delimiter, fixed width) | 🧪 | Dialog with preview; skips secret and formula cells. Dates stay text (Format Conversion ⬜). |
+| Text to Columns ▾ (delimiter, fixed width) | 🧪 | Dialog with preview; skips secret and formula cells. Dates stay text: follow with Home › Format Conversion › Text to number. |
 | Validation ▾ (list, number range, date, custom; error message) | ⬜ | Stored per range in tab record. P5 if heavy. |
 | Insert Drop-Down List | ⬜ | Shortcut to list validation; dropdown arrow in cell. |
 | Fill ▾ | 🧪 | Shared `fill` menu, same handlers as Home › Fill. |
@@ -382,6 +392,7 @@ Charts, PivotTables, Consolidate, Split Window, Page Break Preview, Version hist
 | 11 Dec 2026 | Step 2: hide/unhide rows and columns (ribbon, header right-click menu, Ctrl+9/0), column width dialog, AutoFit; hidden rows/columns kept in .xlsx export. Fixed column widths not saving. Row height moved to Wrap Text. |
 | 11 Dec 2026 | Step 3: View › Zoom (dialog, 100%, Zoom to Selection), − % + control in the tab bar, Ctrl+wheel / pinch; saved per tab. |
 | 11 Dec 2026 | Step 4: Data › Text to Columns, Remove duplicates, Highlight Duplicates, Custom sort (new `data.js`, `sortByKeys`). |
+| 11 Dec 2026 | Step 5: borders, font family, Text number format, Format Conversion (amounts and day-first dates). Wrap Text + row heights = step 6, Merge = step 7. |
 
 ## Grid feel (Excel parity)
 

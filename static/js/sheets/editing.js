@@ -1,5 +1,5 @@
 // Pure helpers for Home-tab editing commands (SHEETS-RIBBON-PLAN.md, P2). No DOM: tested in tests/sheets.test.mjs.
-import { addr, parseAddr, numToCol, colToNum, shiftFormula } from "./formula.js";
+import { addr, parseAddr, numToCol, colToNum, shiftFormula, toSerial } from "./formula.js";
 
 const rawOf = (cell) => (cell && typeof cell === "object" ? cell.v : cell);
 
@@ -199,6 +199,105 @@ export function unionSorted(a, b) {
 }
 /** AutoFit: the width for a column whose shown texts measure as `widths` px (cell padding included), clamped like a drag-resize. */
 export const fitWidth = (widths, min = 40, max = 600) => Math.max(min, Math.min(max, Math.ceil(Math.max(0, ...widths) + 14)));
+
+// ---------- font family (Home › Font) ----------
+// cell.ff is a key, never free text, so a cell can't inject CSS. "" = the app font.
+export const FONT_STACKS = {
+  arial: 'Arial, Helvetica, sans-serif',
+  calibri: 'Calibri, Carlito, "Segoe UI", sans-serif',
+  georgia: 'Georgia, "Times New Roman", serif',
+  mono: 'ui-monospace, "Cascadia Mono", Consolas, monospace',
+};
+export const fontStack = (ff) => FONT_STACKS[ff] || "";
+
+// ---------- borders (Home › Font › Borders) ----------
+// cell.bd = { b, r, t, l } with 1 (thin) or 2 (thick). Each cell owns its bottom and right edges, so a shared edge
+// is stored once: a top edge is the bottom of the cell above, a left edge the right of the cell to the left.
+// Only cells in row 1 / column A store t / l (nothing sits above / left of them).
+export const BORDER_KINDS = ["all", "outside", "thickOutside", "bottom", "top", "left", "right", "thickBottom", "topBottom", "none"];
+/** The changes [{ a, before, after }] that draw border `kind` around / inside range. */
+export function borderChanges(cells, range, kind) {
+  const { ca, cb, ra, rb } = range, next = new Map();
+  const get = (c, r) => { const a = addr(c, r); if (!next.has(a)) next.set(a, cells[a]); return next.get(a); };
+  const edit = (c, r, fn) => {
+    if (c < 1 || r < 1) return;
+    const before = get(c, r), base = before && typeof before === "object" ? { ...before } : before == null ? {} : { v: before };
+    const bd = { ...(base.bd || {}) }; fn(bd);
+    for (const k of Object.keys(bd)) if (!bd[k]) delete bd[k];
+    if (Object.keys(bd).length) base.bd = bd; else delete base.bd;
+    next.set(addr(c, r), tidy(base));
+  };
+  const top = (w) => { for (let c = ca; c <= cb; c++) ra === 1 ? edit(c, 1, (x) => (x.t = w)) : edit(c, ra - 1, (x) => (x.b = w)); };
+  const left = (w) => { for (let r = ra; r <= rb; r++) ca === 1 ? edit(1, r, (x) => (x.l = w)) : edit(ca - 1, r, (x) => (x.r = w)); };
+  const bottom = (w) => { for (let c = ca; c <= cb; c++) edit(c, rb, (x) => (x.b = w)); };
+  const right = (w) => { for (let r = ra; r <= rb; r++) edit(cb, r, (x) => (x.r = w)); };
+  switch (kind) {
+    case "all": top(1); left(1); for (let r = ra; r <= rb; r++) for (let c = ca; c <= cb; c++) edit(c, r, (x) => { x.b = 1; x.r = 1; }); break;
+    case "outside": top(1); left(1); bottom(1); right(1); break;
+    case "thickOutside": top(2); left(2); bottom(2); right(2); break;
+    case "bottom": bottom(1); break;
+    case "thickBottom": bottom(2); break;
+    case "top": top(1); break;
+    case "left": left(1); break;
+    case "right": right(1); break;
+    case "topBottom": top(1); bottom(1); break;
+    case "none": // the range's own edges and the edges it shares with the row above / column to the left
+      for (let r = ra; r <= rb; r++) for (let c = ca; c <= cb; c++) edit(c, r, (x) => { x.b = x.r = x.t = x.l = 0; });
+      top(0); left(0); break;
+    default: return [];
+  }
+  const out = [];
+  for (const [a, after] of next) if (JSON.stringify(cells[a] ?? null) !== JSON.stringify(after ?? null)) out.push({ a, before: cells[a], after });
+  return out;
+}
+
+// ---------- Format Conversion (Home › Number) ----------
+const MONTHS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
+const yr = (y) => (y.length <= 2 ? (+y < 50 ? 2000 : 1900) + +y : +y);
+const okDate = (y, m, d) => m >= 1 && m <= 12 && d >= 1 && d <= new Date(Date.UTC(y, m, 0)).getUTCDate() && y >= 1900 && y <= 9999;
+/** A text date as a date serial, day first like India: 05/12/2026, 5-12-26, 05.12.2026, 2026-12-05, 5 Dec 2026, 05-Dec-26. null if not a date. */
+export function parseDateText(s) {
+  const t = String(s ?? "").trim().replace(/,/g, " ").replace(/\s+/g, " ");
+  let m = /^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})$/.exec(t);
+  if (m) return okDate(+m[1], +m[2], +m[3]) ? toSerial(+m[1], +m[2], +m[3]) : null;
+  m = /^(\d{1,2})[-/.](\d{1,2})[-/.](\d{2}|\d{4})$/.exec(t);
+  if (m) { const y = yr(m[3]); return okDate(y, +m[2], +m[1]) ? toSerial(y, +m[2], +m[1]) : null; }
+  m = /^(\d{1,2})[ -]([A-Za-z]{3,9})[ -](\d{2}|\d{4})$/.exec(t);
+  if (m) { const mo = MONTHS.indexOf(m[2].slice(0, 3).toLowerCase()) + 1, y = yr(m[3]); return mo && okDate(y, mo, +m[1]) ? toSerial(y, mo, +m[1]) : null; }
+  return null;
+}
+/** A text amount as a number: currency signs and words, spaces, Indian commas, (450.00) and 450.00- for negatives. */
+export function parseLooseNumber(s) {
+  let t = String(s ?? "").replace(/[\u00a0\u202f\s]/g, "").replace(/^(rs\.?|inr|usd|eur|gbp)/i, "").replace(/(rs\.?|inr)$/i, "");
+  let neg = false;
+  if (/^\(.*\)$/.test(t)) { neg = true; t = t.slice(1, -1); }
+  if (/-$/.test(t) && !/^-/.test(t)) { neg = true; t = t.slice(0, -1); }
+  t = t.replace(/[₹$€£]/g, "");
+  if (/^-/.test(t)) { neg = !neg; t = t.slice(1); }
+  t = t.replace(/[₹$€£]/g, "");
+  if (!/^(\d{1,3}(,\d{2,3})*|\d+)(\.\d+)?%?$|^\.\d+%?$/.test(t)) return null;
+  const pct = t.endsWith("%"), n = parseFloat(t.replace(/[,%]/g, ""));
+  if (!isFinite(n)) return null;
+  const v = (pct ? n / 100 : n) * (neg ? -1 : 1);
+  return Object.is(v, -0) ? 0 : v;
+}
+/** Text → number for one cell: the new cell, or null when it isn't text that looks like a number or a date. */
+export function convertToNumber(cell) {
+  const o = cell && typeof cell === "object" ? cell : { v: cell }, raw = o.v;
+  if (raw == null || raw === "" || typeof raw !== "string" || raw.startsWith("=")) return null;
+  const d = parseDateText(raw);
+  if (d != null) return tidy({ ...o, v: String(d), f: o.f && o.f !== "text" ? o.f : "date" });
+  const n = parseLooseNumber(raw);
+  if (n == null) return null;
+  const next = { ...o, v: String(n) }; if (next.f === "text") delete next.f;
+  return JSON.stringify(tidy(next)) === JSON.stringify(cell) ? null : tidy(next);
+}
+/** Number → text for one cell (Text format, so the raw text is never read as a number). shown = the cell's displayed text, used for dates. */
+export function convertToText(cell, value, shown) {
+  const o = cell && typeof cell === "object" ? cell : { v: cell }, raw = o.v;
+  if (typeof value !== "number" || typeof raw !== "string" || raw.startsWith("=")) return null;
+  return { ...o, v: o.f === "date" ? shown : raw, f: "text" };
+}
 
 // ---------- zoom (View › Zoom) ----------
 export const ZOOM_MIN = 0.5, ZOOM_MAX = 2;

@@ -524,7 +524,9 @@ export class Calc {
     const raw = tab && tab.cells[a];
     const rawText = raw && typeof raw === "object" ? raw.v : raw;
     let v;
-    if (typeof rawText === "string" && rawText.length > 1 && rawText[0] === "=") {
+    // Text format (Home › Number › Text, Format Conversion › Number to text): the raw text is the value, never parsed.
+    if (raw && typeof raw === "object" && raw.f === "text") v = rawText == null || rawText === "" ? null : String(rawText);
+    else if (typeof rawText === "string" && rawText.length > 1 && rawText[0] === "=") {
       if (this.stack.has(key)) return ERR(E_CYCLE);
       this.stack.add(key);
       try {
