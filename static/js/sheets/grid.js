@@ -12,7 +12,7 @@ import { addr, parseAddr, numToCol, isErr, shiftFormula, fromSerial } from "./fo
 import { sortChanges, usedSize } from "./sort.js";
 import { hiddenRows, columnValues, activeColumns, rowIndex, rowAt } from "./filter.js";
 import { callAt, hintParts, nameAt, signature } from "./fnhelp.js";
-import { hasFmt, tidy, fillChanges, transpose, shiftCells, shiftKeys, hideSpan, unhideNear, shiftList, unionSorted, fitWidth } from "./editing.js";
+import { hasFmt, tidy, fillChanges, transpose, shiftCells, shiftKeys, hideSpan, unhideNear, shiftList, unionSorted, fitWidth, clampZoom, fitZoom } from "./editing.js";
 
 const ROW_H = 28, HEAD_H = 26, ROWHEAD_W = 46, DEF_W = 104, OVERSCAN = 4;
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
@@ -58,7 +58,7 @@ export function mountGrid(host, opts) {
   const selEl = root.querySelector(".sg-sel"), curEl = root.querySelector(".sg-cur"), edit = root.querySelector(".sg-edit"), keys = root.querySelector(".sg-keys");
   const refsEl = root.querySelector(".sg-refs"), tipEl = root.querySelector(".sg-tip"), acEl = root.querySelector(".sg-ac");
 
-  const S = { cur: { c: 1, r: 1 }, anchor: { c: 1, r: 1 }, editing: false, enterMode: false, pt: null, ptDrag: false, bar: null, rows: 200, cols: 26, colX: [0], raf: 0, undo: [], redo: [], revealed: new Map(), clip: null, hidden: [], hiddenSet: new Set(), maxR: 0, filterDirty: true, fhidden: [], hideC: new Set(), hh: HEAD_H, hw: ROWHEAD_W };
+  const S = { cur: { c: 1, r: 1 }, anchor: { c: 1, r: 1 }, editing: false, enterMode: false, pt: null, ptDrag: false, bar: null, rows: 200, cols: 26, colX: [0], raf: 0, undo: [], redo: [], revealed: new Map(), clip: null, hidden: [], hiddenSet: new Set(), maxR: 0, filterDirty: true, fhidden: [], hideC: new Set(), hh: HEAD_H, hw: ROWHEAD_W, z: 1 };
   // View › Show and highlight options (per user, set by index.js): headings, gridlines, row & column highlight, eye protection.
   const V = { heads: true, grid: true, hl: false, eye: false };
 
@@ -86,11 +86,15 @@ export function mountGrid(host, opts) {
   const shownText = (c, r) => { const a = addr(c, r), cell = cellAt(a); if (cell == null || rawOf(cell) === "") return ""; return displayValue(calc.value(tab.id, a), cell); };
   const fz = () => ({ r: Math.max(0, Math.min(50, (tab.freeze && tab.freeze.r) | 0)), c: Math.max(0, Math.min(20, (tab.freeze && tab.freeze.c) | 0)) });
   // Where a cell sits inside .sg-inner right now: frozen cells ride along with the scroll.
-  const pos = (c, r) => { const f = fz(); return { left: x0(c) + (c <= f.c ? scroll.scrollLeft : 0), top: y0(r) + (r <= f.r ? scroll.scrollTop : 0) }; };
+  // Zoom (View › Zoom) is CSS zoom on .sg-inner: layout stays in 100% px, while scroll offsets, viewport sizes and
+  // mouse positions are in screen px. These convert screen → layout.
+  const sT = () => scroll.scrollTop / S.z, sL = () => scroll.scrollLeft / S.z;
+  const vH = () => scroll.clientHeight / S.z, vW = () => scroll.clientWidth / S.z;
+  const pos = (c, r) => { const f = fz(); return { left: x0(c) + (c <= f.c ? sL() : 0), top: y0(r) + (r <= f.r ? sT() : 0) }; };
 
   function draw() {
     S.raf = 0;
-    const st = scroll.scrollTop, sl = scroll.scrollLeft, vh = scroll.clientHeight, vw = scroll.clientWidth;
+    const st = sT(), sl = sL(), vh = vH(), vw = vW();
     const i0 = Math.max(0, Math.floor(st / ROW_H) - OVERSCAN), i1 = Math.min(S.rows - S.hidden.length - 1, Math.ceil((st + vh) / ROW_H) + OVERSCAN);
     const rows = []; for (let i = i0, r = rowAt(S.hidden, i0); i <= i1 && r <= S.rows; i++, r++) { while (S.hiddenSet.has(r)) r++; rows.push(r); }
     const frozenRows = (n) => { const out = []; for (let r = 1; r <= n; r++) if (!S.hiddenSet.has(r)) out.push(r); return out; };
@@ -169,12 +173,12 @@ export function mountGrid(host, opts) {
     const { c, r } = at, f = fz();
     const fh = f.r * ROW_H, fw = S.colX[f.c + 1] || 0, top = y0(r) - S.hh, left = S.colX[c];
     if (r > f.r) {
-      if (top - fh < scroll.scrollTop) scroll.scrollTop = top - fh;
-      else if (top + ROW_H > scroll.scrollTop + scroll.clientHeight - S.hh) scroll.scrollTop = top + ROW_H - scroll.clientHeight + S.hh + 2;
+      if (top - fh < sT()) scroll.scrollTop = (top - fh) * S.z;
+      else if (top + ROW_H > sT() + vH() - S.hh) scroll.scrollTop = (top + ROW_H - vH() + S.hh + 2) * S.z;
     }
     if (c > f.c) {
-      if (left - fw < scroll.scrollLeft) scroll.scrollLeft = left - fw;
-      else if (left + width(c) > scroll.scrollLeft + scroll.clientWidth - S.hw) scroll.scrollLeft = left + width(c) - scroll.clientWidth + S.hw + 2;
+      if (left - fw < sL()) scroll.scrollLeft = (left - fw) * S.z;
+      else if (left + width(c) > sL() + vW() - S.hw) scroll.scrollLeft = (left + width(c) - vW() + S.hw + 2) * S.z;
     }
   }
   const curAddr = () => addr(S.cur.c, S.cur.r);
@@ -243,7 +247,7 @@ export function mountGrid(host, opts) {
   function sizeEdit() {
     const w = width(S.cur.c) + 1;
     edit.style.width = w + "px";
-    if (edit.scrollWidth > edit.clientWidth) edit.style.width = Math.min(edit.scrollWidth + 12, Math.max(w, scroll.clientWidth - 20)) + "px";
+    if (edit.scrollWidth > edit.clientWidth) edit.style.width = Math.min(edit.scrollWidth + 12, Math.max(w, vW() - 20)) + "px";
   }
   function commit() {
     if (!S.editing) return;
@@ -312,9 +316,9 @@ export function mountGrid(host, opts) {
   function hit(e) {
     const rect = inner.getBoundingClientRect();
     const f = fz();
-    let x = e.clientX - rect.left - S.hw, y = e.clientY - rect.top - S.hh;
-    if (f.c && x - scroll.scrollLeft < S.colX[f.c + 1]) x -= scroll.scrollLeft; // a click on a frozen column
-    if (f.r && y - scroll.scrollTop < f.r * ROW_H) y -= scroll.scrollTop;      // a click on a frozen row
+    let x = (e.clientX - rect.left) / S.z - S.hw, y = (e.clientY - rect.top) / S.z - S.hh; // the zoomed rect is in screen px
+    if (f.c && x - sL() < S.colX[f.c + 1]) x -= sL(); // a click on a frozen column
+    if (f.r && y - sT() < f.r * ROW_H) y -= sT();      // a click on a frozen row
     let c = 1; while (c < S.cols && S.colX[c + 1] <= x) c++;
     return { c: Math.max(1, c), r: rowAt(S.hidden, Math.max(0, Math.floor(y / ROW_H))) };
   }
@@ -377,7 +381,7 @@ export function mountGrid(host, opts) {
   function startResize(e, c) {
     e.preventDefault(); e.stopPropagation();
     const startX = e.clientX, startW = width(c);
-    const mv = (ev) => { tab.widths = { ...(tab.widths || {}), [c]: Math.max(40, Math.min(600, startW + ev.clientX - startX)) }; measure(); schedule(); };
+    const mv = (ev) => { tab.widths = { ...(tab.widths || {}), [c]: Math.max(40, Math.min(600, startW + (ev.clientX - startX) / S.z)) }; measure(); schedule(); };
     const up = () => { window.removeEventListener("pointermove", mv); window.removeEventListener("pointerup", up); opts.onWidth && opts.onWidth(c, width(c)); };
     window.addEventListener("pointermove", mv); window.addEventListener("pointerup", up);
   }
@@ -409,8 +413,8 @@ export function mountGrid(host, opts) {
       case "Enter": e.preventDefault(); return e.shiftKey ? move(0, -1) : startEdit();
       case "F2": e.preventDefault(); return startEdit();
       case "Delete": case "Backspace": e.preventDefault(); return clearRange();
-      case "PageDown": e.preventDefault(); return move(0, Math.floor(scroll.clientHeight / ROW_H), e.shiftKey);
-      case "PageUp": e.preventDefault(); return move(0, -Math.floor(scroll.clientHeight / ROW_H), e.shiftKey);
+      case "PageDown": e.preventDefault(); return move(0, Math.floor(vH() / ROW_H), e.shiftKey);
+      case "PageUp": e.preventDefault(); return move(0, -Math.floor(vH() / ROW_H), e.shiftKey);
       case "Home": e.preventDefault(); S.cur = { c: 1, r: S.cur.r }; if (!e.shiftKey) S.anchor = { ...S.cur }; ensureVisible(); schedule(); notifySelect(); return;
     }
     if (e.key.length === 1 && !e.altKey && !opts.readOnly) { e.preventDefault(); startEdit(e.key); }
@@ -687,6 +691,32 @@ export function mountGrid(host, opts) {
     tab.widths = next; measure(); schedule();
     opts.onWidth && opts.onWidth();
   }
+  // Zoom to z (0.5–2). at = { x, y } screen point (inside the scroller) that stays put, e.g. under the mouse for Ctrl+wheel.
+  function setZoom(z, at) {
+    z = clampZoom(z); if (Math.abs(z - S.z) < 0.001) return S.z;
+    const ax = at ? at.x : 0, ay = at ? at.y : 0, lx = (scroll.scrollLeft + ax) / S.z, ly = (scroll.scrollTop + ay) / S.z;
+    S.z = z; inner.style.zoom = z === 1 ? "" : String(z);
+    scroll.scrollLeft = lx * z - ax; scroll.scrollTop = ly * z - ay;
+    schedule();
+    return z;
+  }
+  // Zoom to Selection: the selected range fills the window (within 50–200%), then scroll to it.
+  function zoomToSelection() {
+    const sel = rangeAddr(), rb = Math.min(sel.rb, Math.max(S.maxR, sel.ra)), cb = Math.min(sel.cb, S.cols);
+    const w = S.colX[cb + 1] - S.colX[sel.ca], h = y0(rb) - y0(sel.ra) + ROW_H;
+    const z = setZoom(fitZoom(w + S.hw, h + S.hh, scroll.clientWidth, scroll.clientHeight));
+    scroll.scrollLeft = S.colX[sel.ca] * z; scroll.scrollTop = (y0(sel.ra) - S.hh) * z;
+    schedule();
+    return z;
+  }
+  // Ctrl+wheel / trackpad pinch zooms the grid instead of the page.
+  scroll.addEventListener("wheel", (e) => {
+    if (!e.ctrlKey) return; // a pinch arrives as Ctrl+wheel too; Cmd+wheel on a Mac stays a normal scroll
+    e.preventDefault();
+    const d = Math.max(-25, Math.min(25, e.deltaMode ? e.deltaY * 25 : e.deltaY)); // one mouse notch ≈ 15%, a pinch is smooth
+    const r = scroll.getBoundingClientRect(), z = setZoom(S.z * Math.exp(-d * 0.006), { x: e.clientX - r.left, y: e.clientY - r.top });
+    opts.onZoom && opts.onZoom(z, "wheel");
+  }, { passive: false });
   function setFreeze(r, c) {
     if (r == null) { r = S.cur.r - 1; c = S.cur.c - 1; } // "up to the current cell"
     tab.freeze = r || c ? { r: Math.max(0, r | 0), c: Math.max(0, c | 0) } : undefined;
@@ -714,7 +744,7 @@ export function mountGrid(host, opts) {
     setMany(list) { if (opts.readOnly) return; apply(list.map(({ a, raw }) => { const before = cellAt(a); return { a, before, after: withRaw(before, raw) }; })); },
     select, setRaw, toggle, attachBar, mapCells, fill, insertDelete, undo,
     clearUndo() { S.undo = []; S.redo = []; }, copyText, paste, startEdit, sort, setFreeze, freeze: fz, setFilter,
-    hide, setWidth, autoFit: (ca, cb) => { if (ca == null) { const r = rangeAddr(); ca = r.ca; cb = r.cb; } autoFit(ca, Math.min(cb ?? ca, S.cols)); },
+    hide, setWidth, setZoom, zoomToSelection, zoom: () => S.z, autoFit: (ca, cb) => { if (ca == null) { const r = rangeAddr(); ca = r.ca; cb = r.cb; } autoFit(ca, Math.min(cb ?? ca, S.cols)); },
     colWidth: (c) => (tab.widths && tab.widths[c]) || DEF_W,
     filterValues: (c) => columnValues(c, S.maxR, shownText),
     filterOf: (c) => (tab.filter && tab.filter[c] ? tab.filter[c].hide : []),

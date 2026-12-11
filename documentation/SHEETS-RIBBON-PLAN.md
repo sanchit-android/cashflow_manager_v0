@@ -124,6 +124,15 @@ After P1 enabled tabs = File, Home, Formulas, Data, View. Since P2 (rows/columns
 - Tests: `hide/unhide:` and `export: hidden rows and columns`. 111/111 pass, build OK.
 - **To check in a browser:** hide with frozen panes, the header menu position near the screen edges, Ctrl+0 on Mac (Cmd+0 is the browser's zoom reset), AutoFit with Nunito and bold.
 
+**Built 11 Dec (step 3: zoom), not yet browser-checked:**
+- CSS `zoom` on `.sg-inner`: the layout stays in 100% px; `grid.js` converts scroll offsets, viewport size and mouse positions from screen px (`sT`/`sL`/`vH`/`vW`, `hit`, column drag). Needs standard CSS zoom (Chrome 128+, Firefox 126+, Safari).
+- 50–200%, saved per tab as `zoom` (whole percent; 100 isn't stored) in the encrypted tab record and restored on tab switch and open.
+- Ways in: View › Zoom (dialog: 200/150/125/100/90/75/50%, Fit selection, custom), View › 100%, View › Zoom to Selection, a − 100% + control at the right of the tab bar (like Excel's status bar; the % opens the dialog), Ctrl+scroll or trackpad pinch (zooms around the mouse; Cmd+scroll on a Mac stays a scroll).
+- Pure helpers in `editing.js`: `clampZoom`, `zoomStep` (presets for − / +), `fitZoom`.
+- Tracking: `sheets:view:zoom:<dialog|100|selection|button|wheel>` (a wheel/pinch gesture counts once).
+- Tests: `zoom:`. 112/112 pass, build OK.
+- **To check in a browser:** clicks land on the right cell at 50% and 200% (with frozen panes too), sticky headers while zoomed, pinch on a Mac trackpad, the in-cell editor and function tooltip at 150%.
+
 ---
 
 ## P2 — Home tab (primary)
@@ -259,8 +268,8 @@ Today: right-click or double-click a tab opens a small menu (`tabMenu()` in `ind
 | Show › Headings ☑ | 🧪 | Row numbers / column letters. Per user. |
 | Show › Gridlines ☑ | 🧪 | Per user (Excel stores this per sheet; ours is per user for now). |
 | Show › Task Pane ☑ | ❌ | No task pane. Omit. |
-| Zoom › Zoom (dialog/slider), 100% | ⬜ | Scale canvas; Ctrl+wheel. Save per tab. |
-| Zoom to Selection | ⬜ | |
+| Zoom › Zoom (dialog/slider), 100% | 🧪 | CSS zoom, 50–200%, saved per tab. Dialog, 100%, − % + control in the tab bar, Ctrl+wheel / pinch. |
+| Zoom to Selection | 🧪 | `fitZoom`, rounded down to 5%, then scrolls to the range. Also "Fit selection" in the dialog. |
 | Window › Freeze Panes ▾ | 🧪 | Exists. |
 | Window › Split Window | ⏸ | |
 | Window › New Window, Arrange All, View Side by Side, Synchronous Scrolling, Reset Window Position | ❌ | Browser tabs cover this. Permanently disabled. |
@@ -359,6 +368,7 @@ Charts, PivotTables, Consolidate, Split Window, Page Break Preview, Version hist
 | 8 Dec 2026 | Ribbon fit, last step: if c4 still doesn't fit (the Home tab at 1440 px with the Assistant open did not), groups fold from the right into one icon ▾ button each (`.rb-group.fold`), which opens the group's own controls in a popup (`.rb-gpop`). After folding, labels come back while the tab still fits. Plain commands close the popup; menus and palettes opened from inside it work. Browser-checked from 1920 to 820 px. |
 | 11 Dec 2026 | Data / View step 1: Data › Show All, Reapply, Fill; Formulas › AutoSum; View › Show checkboxes, Highlight Row & Column, Eye Protection, Full Screen. Status fixes: Number format select 🟡, P3/P4 🟡. |
 | 11 Dec 2026 | Step 2: hide/unhide rows and columns (ribbon, header right-click menu, Ctrl+9/0), column width dialog, AutoFit; hidden rows/columns kept in .xlsx export. Fixed column widths not saving. Row height moved to Wrap Text. |
+| 11 Dec 2026 | Step 3: View › Zoom (dialog, 100%, Zoom to Selection), − % + control in the tab bar, Ctrl+wheel / pinch; saved per tab. |
 
 ## Grid feel (Excel parity)
 

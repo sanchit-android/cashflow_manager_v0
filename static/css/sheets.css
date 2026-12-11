@@ -251,3 +251,13 @@ body:has(.sh-ed) .app-foot { display: none; }
 .sh-hdrmenu button { display: flex; justify-content: space-between; gap: 18px; }
 .sh-kbd { font-variant-numeric: tabular-nums; }
 .sh-menu-sep { width: 100%; margin: 4px 0; border: 0; border-top: 1px solid var(--border); }
+
+/* Zoom: − 100% + at the right of the tab bar (Excel's status-bar zoom) and the Zoom dialog. */
+.sh-zoom { display: inline-flex; align-items: center; flex: none; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; background: var(--surface); }
+.sh-zoom button { border: 0; border-radius: 0; background: transparent; padding: 3px 9px; font-size: 13px; line-height: 1.2; color: var(--text); min-width: 0; }
+.sh-zoom button:hover { background: var(--surface-2); }
+#sh-zpct { min-width: 52px; font-variant-numeric: tabular-nums; border-left: 1px solid var(--border); border-right: 1px solid var(--border); }
+.sh-zoom-presets { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0 12px; }
+.sh-zoom-presets button { padding: 6px 12px; }
+.sh-zoom-presets button.on { border-color: var(--accent); color: var(--accent); font-weight: 700; }
+.sh-fd-row input[type=number] { width: 90px; }

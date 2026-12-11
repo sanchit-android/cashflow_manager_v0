@@ -281,3 +281,21 @@ test("export: hidden rows and columns stay hidden in the .xlsx", async () => {
   assert.ok(text.includes('<col min="1" max="1" width="20" customWidth="1"/>'));
   assert.ok(text.includes('<col min="3" max="3" width="15" hidden="1"/>'));
 });
+
+test("zoom: clamp to 50–200%, preset steps for − / +, zoom to selection", async () => {
+  const { clampZoom, zoomStep, fitZoom } = await import("../static/js/sheets/editing.js");
+  assert.equal(clampZoom(0.1), 0.5);
+  assert.equal(clampZoom(3), 2);
+  assert.equal(clampZoom(1.234), 1.23);
+  assert.equal(clampZoom(NaN), 1);
+  assert.equal(zoomStep(1, 1), 1.1);
+  assert.equal(zoomStep(1, -1), 0.9);
+  assert.equal(zoomStep(1.17, 1), 1.25); // from a pinched zoom, + goes to the next preset
+  assert.equal(zoomStep(1.17, -1), 1.1);
+  assert.equal(zoomStep(2, 1), 2);
+  assert.equal(zoomStep(0.5, -1), 0.5);
+  // A 400×200 range in an 800×600 window: 2× wide, 3× tall → 200%; a huge range bottoms out at 50%
+  assert.equal(fitZoom(400, 200, 800, 600), 2);
+  assert.equal(fitZoom(1000, 300, 800, 600), 0.8);
+  assert.equal(fitZoom(9000, 9000, 800, 600), 0.5);
+});

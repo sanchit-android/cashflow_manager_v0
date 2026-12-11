@@ -200,6 +200,16 @@ export function unionSorted(a, b) {
 /** AutoFit: the width for a column whose shown texts measure as `widths` px (cell padding included), clamped like a drag-resize. */
 export const fitWidth = (widths, min = 40, max = 600) => Math.max(min, Math.min(max, Math.ceil(Math.max(0, ...widths) + 14)));
 
+// ---------- zoom (View › Zoom) ----------
+export const ZOOM_MIN = 0.5, ZOOM_MAX = 2;
+export const ZOOM_STEPS = [0.5, 0.75, 0.9, 1, 1.1, 1.25, 1.5, 2];
+/** Clamp to 50–200% and round to a whole percent. */
+export const clampZoom = (z) => Math.round(Math.max(ZOOM_MIN, Math.min(ZOOM_MAX, Number.isFinite(z) ? z : 1)) * 100) / 100;
+/** The next preset up (dir 1) or down (-1) from z, for the − / + buttons. */
+export const zoomStep = (z, dir) => (dir > 0 ? ZOOM_STEPS.find((s) => s > z + 0.001) ?? ZOOM_MAX : [...ZOOM_STEPS].reverse().find((s) => s < z - 0.001) ?? ZOOM_MIN);
+/** Zoom to Selection: the largest zoom at which a w×h layout box fits a viewW×viewH window, rounded down to 5%. */
+export const fitZoom = (w, h, viewW, viewH) => clampZoom(Math.floor(Math.min(viewW / Math.max(1, w), viewH / Math.max(1, h)) * 20) / 20);
+
 // ---------- find / replace ----------
 const escRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 /** A RegExp for the query: whole = the entire cell must match. */

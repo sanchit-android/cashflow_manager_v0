@@ -9,7 +9,7 @@ import { mountGrid, displayValue } from "./grid.js";
 import { toXlsx, toCsv, download } from "./export.js";
 import { TEMPLATES } from "./templates.js";
 import { mountRibbon, ICONS, FILL_COLORS, FONT_COLORS } from "./ribbon.js";
-import { tidy, clearFormat, clearContent, autoSumRange, autoSumCells, stepDecimals, stepFontSize, adjustRefs, findMatches, replaceText } from "./editing.js";
+import { zoomStep, clampZoom, tidy, clearFormat, clearContent, autoSumRange, autoSumCells, stepDecimals, stepFontSize, adjustRefs, findMatches, replaceText } from "./editing.js";
 
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const rawOf = (cell) => (cell && typeof cell === "object" ? cell.v : cell);
@@ -233,6 +233,7 @@ function openBook(bookId, tabId) {
       <div class="sh-tablist" role="tablist" id="sh-tablist"></div>
       <button type="button" class="sh-addtab" id="sh-addtab" aria-label="Add a tab">＋</button>
       <span class="spacer"></span><span class="sh-agg muted small" id="sh-agg"></span>
+      <span class="sh-zoom" role="group" aria-label="Zoom"><button type="button" id="sh-zout" title="Zoom out (Ctrl+scroll)" aria-label="Zoom out">−</button><button type="button" id="sh-zpct" title="Zoom…">100%</button><button type="button" id="sh-zin" title="Zoom in (Ctrl+scroll)" aria-label="Zoom in">+</button></span>
     </div>
   </section>`;
   setStatus(status === "saving" ? "saving" : "saved");
@@ -252,6 +253,7 @@ function openBook(bookId, tabId) {
     onHide: (axis, on) => hideCmd(axis, on),
     onHeaderMenu: (axis, x, y) => headerMenu(axis, x, y),
     onTrack: (e) => ctx.track && ctx.track("sheets:" + e),
+    onZoom: (z, how) => zoomChanged(z, how),
     onSelect: (a, raw, cell, range) => {
       nameBox.textContent = range.label;
       if (document.activeElement !== formula) formula.value = cell && typeof cell === "object" && cell.s ? "" : raw;
@@ -262,6 +264,9 @@ function openBook(bookId, tabId) {
     onEditing: (v) => { formula.value = v; },
   });
   grid.attachBar(formula); // typing "=" in the formula bar lets you click cells into the formula too
+  root.querySelector("#sh-zout").onclick = () => zoomTo(zoomStep(grid.zoom(), -1), "button");
+  root.querySelector("#sh-zin").onclick = () => zoomTo(zoomStep(grid.zoom(), 1), "button");
+  root.querySelector("#sh-zpct").onclick = () => zoomDialog();
   // Grid keeps its own tab object; keep the record pointing at the same cells object.
   const rec0 = tabRec(view.tab); rec0.data.cells = t.cells;
   formula.onkeydown = (e) => {
@@ -277,6 +282,7 @@ function openBook(bookId, tabId) {
   exp.onclick = () => { menu.hidden = !menu.hidden; };
   document.addEventListener("click", (e) => { if (!e.target.closest(".sh-menu-wrap")) menu.hidden = true; });
   mountEditorRibbon(getTab);
+  restoreZoom();
   fitEditor(); requestAnimationFrame(fitEditor);
   if (!fitBound) { fitBound = true; window.addEventListener("resize", fitEditor); }
   menu.querySelectorAll("[data-exp]").forEach((b) => (b.onclick = () => { menu.hidden = true; exportAs(b.dataset.exp, getTab); }));
@@ -410,6 +416,10 @@ function mountEditorRibbon(getTab) {
     "home.cols.hide": () => hideCmd("c", true), "home.cols.unhide": () => hideCmd("c", false),
     "home.cols.width": () => widthDialog(),
     "home.cols.autofit": () => { grid.autoFit(); track("cols:autofit"); grid.focus(); },
+    // View › Zoom (step 3)
+    "view.zoom": () => zoomDialog(),
+    "view.zoom100": () => zoomTo(1, "100"),
+    "view.zoomSel": () => { zoomChanged(grid.zoomToSelection(), "selection"); grid.focus(); },
     // Step 1 of the Data / View push (P3 / P4)
     "data.showAll": act(() => { if (!grid.filteredCount()) { notice("No filters to clear on this tab."); return; } grid.clearFilters(); track("filter:showall"); }),
     "data.reapply": act(() => { if (!grid.filteredCount()) { notice("No filters on this tab to reapply."); return; } grid.reapplyFilters(); filterLabel(); track("filter:reapply"); }),
@@ -513,6 +523,44 @@ function findDialog(mode) {
 }
 
 // Go To (Ctrl+G): a cell like B12 or a range like A1:C20.
+// ---------- zoom (View › Zoom, the − 100% + control, Ctrl+wheel) ----------
+// Saved per tab, like Excel, as a whole percent in the encrypted tab record (100 = not stored).
+function restoreZoom() {
+  const t = tabRec(view.tab), z = clampZoom((t && t.data.zoom ? t.data.zoom : 100) / 100);
+  grid.setZoom(z); zoomLabel(z);
+}
+function zoomLabel(z) { const b = root && root.querySelector("#sh-zpct"); if (b) b.textContent = Math.round(z * 100) + "%"; }
+function zoomTo(z, how) { zoomChanged(grid.setZoom(z), how); grid.focus(); }
+let zoomTrackTimer = 0;
+function zoomChanged(z, how) {
+  zoomLabel(z);
+  const rec = tabRec(view.tab), pct = Math.round(z * 100);
+  if ((rec.data.zoom || 100) !== pct) { if (pct === 100) delete rec.data.zoom; else rec.data.zoom = pct; queueSave(view.tab); }
+  // A wheel or pinch fires many events: count the gesture once.
+  clearTimeout(zoomTrackTimer);
+  zoomTrackTimer = setTimeout(() => ctx.track && ctx.track("sheets:view:zoom:" + how), how === "wheel" ? 800 : 0);
+}
+function zoomDialog() {
+  const cur = Math.round(grid.zoom() * 100), presets = [200, 150, 125, 100, 90, 75, 50];
+  const back = modal(`<h2>Zoom</h2>
+    <div class="sh-zoom-presets" role="group" aria-label="Zoom presets">${presets.map((p) => `<button type="button" data-z="${p}"${p === cur ? ' class="on" aria-pressed="true"' : ""}>${p}%</button>`).join("")}<button type="button" data-z="sel">Fit selection</button></div>
+    <label class="sh-fd-row">Custom <input id="zm-v" type="number" min="50" max="200" step="5" value="${cur}"> %</label>
+    <p class="row"><button type="button" class="primary" id="zm-ok">OK</button></p><p class="muted small" id="zm-msg">50% to 200%. Ctrl+scroll or a pinch zooms too.</p>`);
+  back.querySelectorAll("[data-z]").forEach((b) => (b.onclick = () => {
+    back.close();
+    if (b.dataset.z === "sel") zoomChanged(grid.zoomToSelection(), "selection"); else zoomTo(+b.dataset.z / 100, "dialog");
+  }));
+  const inp = back.querySelector("#zm-v");
+  const ok = () => {
+    const v = Math.round(+inp.value);
+    if (!(v >= 50 && v <= 200)) { back.querySelector("#zm-msg").textContent = "Type a zoom from 50 to 200."; return; }
+    back.close(); zoomTo(v / 100, "dialog");
+  };
+  back.querySelector("#zm-ok").onclick = ok;
+  inp.onkeydown = (e) => { if (e.key === "Enter") { e.preventDefault(); ok(); } };
+  inp.select();
+}
+
 // Hide (on) or unhide rows ("r") / columns ("c") at the selection: ribbon, header menu, Ctrl+9 / Ctrl+0 (+Shift).
 function hideCmd(axis, on) {
   const n = grid.hide(axis, on), what = axis === "r" ? "row" : "column";
@@ -637,7 +685,7 @@ function switchTab(id) {
   const b = bookRec(view.book); b.data.active = id;
   const t = tabRec(id);
   grid.setTab({ id: t.id, name: t.data.name, cells: t.data.cells || (t.data.cells = {}), widths: t.data.widths, freeze: t.data.freeze, filter: t.data.filter, hideRows: t.data.hideRows, hideCols: t.data.hideCols });
-  drawTabs(); grid.focus();
+  restoreZoom(); drawTabs(); grid.focus();
 }
 async function addTab() {
   if (!canAddTab()) { ctx.track && ctx.track("upgrade:view:tab"); return paywall("tab"); }
