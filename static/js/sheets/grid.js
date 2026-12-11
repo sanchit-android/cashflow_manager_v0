@@ -58,7 +58,9 @@ export function mountGrid(host, opts) {
   const selEl = root.querySelector(".sg-sel"), curEl = root.querySelector(".sg-cur"), edit = root.querySelector(".sg-edit"), keys = root.querySelector(".sg-keys");
   const refsEl = root.querySelector(".sg-refs"), tipEl = root.querySelector(".sg-tip"), acEl = root.querySelector(".sg-ac");
 
-  const S = { cur: { c: 1, r: 1 }, anchor: { c: 1, r: 1 }, editing: false, enterMode: false, pt: null, ptDrag: false, bar: null, rows: 200, cols: 26, colX: [0], raf: 0, undo: [], redo: [], revealed: new Map(), clip: null, hidden: [], hiddenSet: new Set(), maxR: 0, filterDirty: true };
+  const S = { cur: { c: 1, r: 1 }, anchor: { c: 1, r: 1 }, editing: false, enterMode: false, pt: null, ptDrag: false, bar: null, rows: 200, cols: 26, colX: [0], raf: 0, undo: [], redo: [], revealed: new Map(), clip: null, hidden: [], hiddenSet: new Set(), maxR: 0, filterDirty: true, hh: HEAD_H, hw: ROWHEAD_W };
+  // View › Show and highlight options (per user, set by index.js): headings, gridlines, row & column highlight, eye protection.
+  const V = { heads: true, grid: true, hl: false, eye: false };
 
   function measure() {
     let maxR = 0, maxC = 0;
@@ -70,13 +72,13 @@ export function mountGrid(host, opts) {
     S.cols = Math.min(200, Math.max(26, maxC + 4, S.cur.c + 4));
     S.colX = [0, 0];
     for (let c = 1; c <= S.cols; c++) S.colX[c + 1] = S.colX[c] + width(c);
-    inner.style.width = ROWHEAD_W + S.colX[S.cols + 1] + "px";
-    inner.style.height = HEAD_H + (S.rows - S.hidden.length) * ROW_H + "px";
+    inner.style.width = S.hw + S.colX[S.cols + 1] + "px";
+    inner.style.height = S.hh + (S.rows - S.hidden.length) * ROW_H + "px";
   }
   const width = (c) => (tab.widths && tab.widths[c]) || DEF_W;
   const cellAt = (a) => tab.cells[a];
-  const x0 = (c) => ROWHEAD_W + S.colX[c];
-  const y0 = (r) => HEAD_H + rowIndex(S.hidden, r) * ROW_H;
+  const x0 = (c) => S.hw + S.colX[c];
+  const y0 = (r) => S.hh + rowIndex(S.hidden, r) * ROW_H;
   // What a cell shows (secrets stay masked), used for filter lists and matching.
   const shownText = (c, r) => { const a = addr(c, r), cell = cellAt(a); if (cell == null || rawOf(cell) === "") return ""; return displayValue(calc.value(tab.id, a), cell); };
   const fz = () => ({ r: Math.max(0, Math.min(50, (tab.freeze && tab.freeze.r) | 0)), c: Math.max(0, Math.min(20, (tab.freeze && tab.freeze.c) | 0)) });
@@ -94,9 +96,11 @@ export function mountGrid(host, opts) {
     let c1 = c0; while (c1 < S.cols && S.colX[c1] < sl + vw) c1++;
     c0 = Math.max(1, c0 - 1); c1 = Math.min(S.cols, c1 + 1);
     const now = Date.now(), f = fz();
+    const hlRow = (r) => r >= Math.min(S.cur.r, S.anchor.r) && r <= Math.max(S.cur.r, S.anchor.r);
+    const hlCol = (c) => c >= Math.min(S.cur.c, S.anchor.c) && c <= Math.max(S.cur.c, S.anchor.c);
     const cellHtml = (c, r) => {
       const a = numToCol(c) + r, cell = cellAt(a);
-      let cls = "sg-c" + (r === f.r ? " fz-r" : "") + (c === f.c ? " fz-c" : "");
+      let cls = "sg-c" + (r === f.r ? " fz-r" : "") + (c === f.c ? " fz-c" : "") + (V.hl && (hlRow(r) || hlCol(c)) ? " hl" : "");
       const at = `style="left:${x0(c)}px;top:${y0(r)}px;width:${width(c)}px;"`; // ends in ";" so formats can be appended
       if (cell == null) return `<div class="${cls}" ${at}></div>`;
       if ((rawOf(cell) === "" || rawOf(cell) == null) && !(typeof cell === "object" && cell.s)) {
@@ -159,14 +163,14 @@ export function mountGrid(host, opts) {
   }
   function ensureVisible(at = S.cur) {
     const { c, r } = at, f = fz();
-    const fh = f.r * ROW_H, fw = S.colX[f.c + 1] || 0, top = y0(r) - HEAD_H, left = S.colX[c];
+    const fh = f.r * ROW_H, fw = S.colX[f.c + 1] || 0, top = y0(r) - S.hh, left = S.colX[c];
     if (r > f.r) {
       if (top - fh < scroll.scrollTop) scroll.scrollTop = top - fh;
-      else if (top + ROW_H > scroll.scrollTop + scroll.clientHeight - HEAD_H) scroll.scrollTop = top + ROW_H - scroll.clientHeight + HEAD_H + 2;
+      else if (top + ROW_H > scroll.scrollTop + scroll.clientHeight - S.hh) scroll.scrollTop = top + ROW_H - scroll.clientHeight + S.hh + 2;
     }
     if (c > f.c) {
       if (left - fw < scroll.scrollLeft) scroll.scrollLeft = left - fw;
-      else if (left + width(c) > scroll.scrollLeft + scroll.clientWidth - ROWHEAD_W) scroll.scrollLeft = left + width(c) - scroll.clientWidth + ROWHEAD_W + 2;
+      else if (left + width(c) > scroll.scrollLeft + scroll.clientWidth - S.hw) scroll.scrollLeft = left + width(c) - scroll.clientWidth + S.hw + 2;
     }
   }
   const curAddr = () => addr(S.cur.c, S.cur.r);
@@ -302,7 +306,7 @@ export function mountGrid(host, opts) {
   function hit(e) {
     const rect = inner.getBoundingClientRect();
     const f = fz();
-    let x = e.clientX - rect.left - ROWHEAD_W, y = e.clientY - rect.top - HEAD_H;
+    let x = e.clientX - rect.left - S.hw, y = e.clientY - rect.top - S.hh;
     if (f.c && x - scroll.scrollLeft < S.colX[f.c + 1]) x -= scroll.scrollLeft; // a click on a frozen column
     if (f.r && y - scroll.scrollTop < f.r * ROW_H) y -= scroll.scrollTop;      // a click on a frozen row
     let c = 1; while (c < S.cols && S.colX[c + 1] <= x) c++;
@@ -638,6 +642,14 @@ export function mountGrid(host, opts) {
     hiddenCount: () => S.hidden.length,
     isHidden: (r) => S.hiddenSet.has(r),
     tabObj: () => tab,
+    // Data › Reapply: re-run the filters over the current values (rows edited since show/hide again).
+    reapplyFilters() { S.filterDirty = true; measure(); if (S.hiddenSet.has(S.cur.r)) { S.cur = { c: S.cur.c, r: 1 }; S.anchor = { ...S.cur }; } ensureVisible(); schedule(); notifySelect(); },
+    setView(v) {
+      Object.assign(V, v);
+      S.hh = V.heads ? HEAD_H : 0; S.hw = V.heads ? ROWHEAD_W : 0;
+      root.classList.toggle("nohead", !V.heads); root.classList.toggle("nogrid", !V.grid); root.classList.toggle("eye", !!V.eye);
+      measure(); schedule();
+    },
     clearFilters() { tab.filter = undefined; S.filterDirty = true; measure(); ensureVisible(); schedule(); notifySelect(); opts.onLayout && opts.onLayout(); },
     current: curAddr, range: rangeAddr,
     destroy() { for (const t of ["keyup", "click", "select"]) document.removeEventListener(t, tipCaret, true); window.removeEventListener("pointermove", onDrag); window.removeEventListener("pointerup", onUp); ro && ro.disconnect(); host.innerHTML = ""; },

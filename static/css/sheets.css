@@ -233,3 +233,14 @@ body:has(.sh-ed) .app-foot { display: none; }
 .sg-ac-i:hover { background: var(--surface-2); }
 .sg-ac-i.on { background: color-mix(in srgb, var(--accent) 16%, var(--surface)); font-weight: 700; }
 .sg-ac-sig { margin-top: 4px; padding: 5px 8px 3px; border-top: 1px solid var(--border); color: var(--muted); font-size: 12px; white-space: normal; }
+
+/* View tab (SHEETS-RIBBON-PLAN P4): Show checkboxes, Highlight Row & Column, Eye Protection, Full Screen. */
+.sh-fbar[hidden] { display: none; }
+.sg.nohead .sg-colhead, .sg.nohead .sg-rowhead, .sg.nohead .sg-fhead, .sg.nohead .sg-corner { display: none; }
+.sg.nogrid .sg-c { --sh-line: transparent; }
+.sg-c.hl { background-image: linear-gradient(var(--sg-hl), var(--sg-hl)); }
+.sg { --sg-hl: color-mix(in srgb, var(--grid-active, var(--accent)) 11%, transparent); }
+.sg.eye .sg-c:not(.secret) { background-color: color-mix(in srgb, #cce8c2 42%, var(--surface)); }
+.sg.eye { --grid-head: color-mix(in srgb, #cce8c2 30%, var(--surface-2)); }
+.sh-ed:fullscreen { background: var(--bg, var(--surface)); padding: 8px 24px 0; box-sizing: border-box; }
+.sh-ed:fullscreen > * { margin-left: -24px; margin-right: -24px; }

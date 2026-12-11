@@ -240,8 +240,8 @@ export const RIBBON = [
       { id: "home.cellStyle", label: "Cell Styles", icon: "cellStyle" },
     ] },
     { label: "Editing", items: [
-      { id: "home.fillDown", label: "Fill", icon: "fillDown", size: "lg", menu: [{ id: "home.fill.down", label: "Down (Ctrl+D)" }, { id: "home.fill.right", label: "Right (Ctrl+R)" }, { id: "home.fill.series", label: "Series…" }] },
-      { id: "home.autosum", label: "AutoSum", icon: "sum", size: "lg", menu: [{ id: "home.autosum.sum", label: "Sum" }, { id: "home.autosum.avg", label: "Average" }, { id: "home.autosum.count", label: "Count" }, { id: "home.autosum.max", label: "Max" }, { id: "home.autosum.min", label: "Min" }] },
+      { id: "home.fillDown", label: "Fill", icon: "fillDown", size: "lg", menu: "fill" },
+      { id: "home.autosum", label: "AutoSum", icon: "sum", size: "lg", menu: "autosum" },
       { id: "home.sortMenu", label: "Sort", icon: "sort", size: "lg", menu: "sort" },
       { id: "home.filter", label: "Filter", icon: "filter", size: "lg" },
       { id: "home.freezeMenu", label: "Freeze Panes", icon: "freeze", size: "lg", menu: "freeze" },
@@ -270,7 +270,7 @@ export const RIBBON = [
   { id: "formulas", label: "Formulas", groups: [
     { label: "Function Library", items: [
       { id: "fx.insert", label: "Insert Function", icon: "fx", size: "lg" },
-      { id: "fx.autosum", label: "AutoSum", icon: "sum", size: "lg" },
+      { id: "fx.autosum", label: "AutoSum", icon: "sum", size: "lg", menu: "autosum" },
       { id: "fx.financial", label: "Financial", icon: "money", size: "lg" },
       { id: "fx.logical", label: "Logical", icon: "logic", size: "lg" },
       { id: "fx.text", label: "Text", icon: "text", size: "lg" },
@@ -301,7 +301,7 @@ export const RIBBON = [
       { id: "data.manageDupes", label: "Manage Duplicates", icon: "manageDupes", size: "lg" },
       { id: "data.textCols", label: "Text to Columns", icon: "textCols", size: "lg" },
       { id: "data.validation", label: "Validation", icon: "validation", size: "lg" },
-      { id: "data.fill", label: "Fill", icon: "fillDown", size: "lg" },
+      { id: "data.fill", label: "Fill", icon: "fillDown", size: "lg", menu: "fill" },
       { id: "data.consolidate", label: "Consolidate", icon: "consolidate", size: "lg" },
       { id: "data.dropdown", label: "Insert Drop-Down List", icon: "dropdown", size: "lg" },
     ] },
@@ -331,9 +331,9 @@ export const RIBBON = [
       { id: "view.normal", label: "Normal", icon: "normal", size: "lg" },
       { id: "view.pageBreak", label: "Page Break Preview", icon: "pageBreak", size: "lg" },
       { id: "view.pageLayout", label: "Page Layout", icon: "pageLayout", size: "lg" },
-      { id: "view.eye", label: "Eye Protection Mode", icon: "eye", size: "lg" },
-      { id: "view.highlight", label: "Highlight Row & Column", icon: "crosshair", size: "lg" },
-      { id: "view.fullscreen", label: "Full Screen", icon: "fullscreen" },
+      { id: "view.eye", label: "Eye Protection Mode", icon: "eye", size: "lg", state: "vEye" },
+      { id: "view.highlight", label: "Highlight Row & Column", icon: "crosshair", size: "lg", state: "vHl" },
+      { id: "view.fullscreen", label: "Full Screen", icon: "fullscreen", state: "vFs" },
       { id: "view.custom", label: "Customize Views", icon: "views" },
     ] },
     { label: "Show", items: [
@@ -367,6 +367,8 @@ export const RIBBON = [
 // Shared menus used in more than one tab.
 const SHARED_MENUS = {
   sort: [{ id: "sort.asc", label: "A → Z by this column" }, { id: "sort.desc", label: "Z → A by this column" }, { id: "sort.custom", label: "Custom sort…" }, { note: "Row 1 stays put as the header. Select rows first to sort only those." }],
+  fill: [{ id: "home.fill.down", label: "Down (Ctrl+D)" }, { id: "home.fill.right", label: "Right (Ctrl+R)" }, { id: "home.fill.series", label: "Series…" }],
+  autosum: [{ id: "home.autosum.sum", label: "Sum" }, { id: "home.autosum.avg", label: "Average" }, { id: "home.autosum.count", label: "Count" }, { id: "home.autosum.max", label: "Max" }, { id: "home.autosum.min", label: "Min" }],
   freeze: [{ id: "freeze.1,0", label: "Top row" }, { id: "freeze.2,0", label: "Top 2 rows" }, { id: "freeze.0,1", label: "First column" }, { id: "freeze.cur", label: "Up to the selected cell" }, { id: "freeze.0,0", label: "No frozen panes" }],
 };
 const menuOf = (it) => (typeof it.menu === "string" ? SHARED_MENUS[it.menu] : it.menu);

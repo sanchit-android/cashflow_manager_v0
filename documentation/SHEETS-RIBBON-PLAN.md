@@ -1,6 +1,6 @@
 # Sheets: Excel-style ribbon plan and status
 
-Last updated: 4 Dec 2026. Parent tracker: [SHEETS-V2-PAYMENTS.md](SHEETS-V2-PAYMENTS.md) §2.1.
+Last updated: 11 Dec 2026. Parent tracker: [SHEETS-V2-PAYMENTS.md](SHEETS-V2-PAYMENTS.md) §2.1.
 
 **Goal.** People won't move off Excel if our editor looks like a different product. Replace the single flat toolbar (`static/js/sheets/index.js`, `#sh-toolbar`) with an Excel-style **ribbon**: tab strip, grouped icon buttons with labels, group captions, dropdowns. Every Excel tab, group and button is **shown**; anything not built yet is **disabled** (greyed, tooltip "Coming soon"), so the layout feels familiar from day one and fills in over time.
 
@@ -37,8 +37,8 @@ Last updated: 4 Dec 2026. Parent tracker: [SHEETS-V2-PAYMENTS.md](SHEETS-V2-PAYM
 | P0 | Ribbon shell: tab strip, groups, config, icons, disabled states, collapse, mobile | 🧪 |
 | P1 | Move everything that exists today into Home / Data / View | 🧪 |
 | P2 | Home tab: font, alignment, number, cells, editing groups | 🟡 |
-| P3 | Data tab: filter/sort upgrades, duplicates, validation, text-to-columns, group | ⬜ |
-| P4 | View tab: show/hide, zoom, freeze, highlight row & column | ⬜ |
+| P3 | Data tab: filter/sort upgrades, duplicates, validation, text-to-columns, group | 🟡 |
+| P4 | View tab: show/hide, zoom, freeze, highlight row & column | 🟡 |
 | P5 | Home advanced: conditional formatting, cell styles, table styles, format painter | ⬜ |
 | P6 | Other tabs come alive: File, Insert, Formulas, Review, Page Layout | ⬜ |
 | P7 | Deferred: charts, pivots, macros, collaboration | ⏸ |
@@ -78,7 +78,7 @@ Last updated: 4 Dec 2026. Parent tracker: [SHEETS-V2-PAYMENTS.md](SHEETS-V2-PAYM
 | fx list | Formulas › Function Library › "Insert Function" (enables Formulas tab) | 🧪 |
 | Export ▾ | File › Export (keep header button too) | 🧪 |
 
-After P1 enabled tabs = File, Home, Formulas, Data, View. Since P2 (rows/columns) Insert is enabled too. Page Layout, Review and Tools are drawn disabled.
+After P1 enabled tabs = File, Home, Formulas, Data, View. Since P2 (rows/columns) Insert is enabled too (phase table: Insert counts under P2, not P6). Page Layout, Review and Tools are drawn disabled.
 
 **Built 4 Dec (P0 + P1), not yet browser-checked:**
 - `static/js/sheets/ribbon.js`: icon set (own SVGs), the full `RIBBON` config (every tab/group/button in this plan), `mountRibbon()`. A control is enabled only if `index.js` registers a handler for its id; menus are enabled if any item has one; groups/tabs with none are greyed.
@@ -101,6 +101,15 @@ After P1 enabled tabs = File, Home, Formulas, Data, View. Since P2 (rows/columns
 - `editing.js`: `adjustRefs` (rewrites refs for row/column insert/delete, sheet-prefix aware, skips strings), `shiftCells`, `shiftKeys`, `findMatches`, `replaceText`. `grid.js`: `insertDelete`, `setMany`, `clearUndo`, Ctrl+F/H/G hook.
 - Tracking: `sheets:rows:insert|rows:delete|cols:insert|cols:delete|find|replace|goto`.
 - Tests: `rows/columns:` and `find/replace:`. 105/105 pass, build OK.
+
+**Built 11 Dec (Data / View step 1), not yet browser-checked:**
+- Shared ribbon menus `fill` and `autosum` (`SHARED_MENUS` in `ribbon.js`): Home › Fill, Data › Fill, Home › AutoSum and Formulas › AutoSum all open the same menu and run the same handlers.
+- Data › Show All (`grid.clearFilters`) and Reapply (`grid.reapplyFilters`: re-runs the filters over current values). Both show a notice when the tab has no filters.
+- View › Show: Formula Bar, Gridlines, Headings checkboxes. View › Highlight Row & Column and Eye Protection Mode toggles (lit while on). All per user in `localStorage` `po-sheets-view`, applied by `applyView()` → `grid.setView()`. Headings off sets the header sizes to 0 (`S.hh` / `S.hw` in `grid.js`), so clicks and scrolling stay aligned. Gridlines off hides cell borders only; frozen-pane lines stay. Eye Protection doesn't override cell fills or secret cells.
+- View › Full Screen: Fullscreen API on the editor; Esc or a second click exits; the editor refits on `fullscreenchange`.
+- Tracking: `sheets:filter:showall|filter:reapply|view:<fbar|grid|heads|hl|eye>:<on|off>|view:fullscreen`. They show in the `sheets:` admin card automatically (`core/monitor.py` `feature_rows("sheets:")`).
+- Tests: `ribbon: Data › Fill and Formulas › AutoSum share Home's menus…`. 109/109 pass, build OK.
+- **To check in a browser:** headings off with frozen panes, highlight with a range selected, eye tint in the dark theme, full screen in Safari.
 
 ---
 
@@ -141,7 +150,7 @@ After P1 enabled tabs = File, Home, Formulas, Data, View. Since P2 (rows/columns
 ### Number
 | Button | Status | Notes |
 |---|---|---|
-| Format select (General, Number, Currency ₹/$, Accounting, Date, Time, Percent, Text) | ⬜ | Replaces ₹/$/Date/Plain buttons. |
+| Format select (General, Number, Currency ₹/$, Accounting, Date, Time, Percent, Text) | 🟡 | Select built (`home.numfmt`) and follows the active cell (see P1). Accounting, Time and Text formats ⬜. |
 | Currency ▾, %, Thousands (1,000) | 🧪 | Exist as separate buttons. |
 | Increase / Decrease decimals | 🧪 | `cell.dp` 0–8, works with every number format. |
 | Format Conversion ▾ (text→number, number→text) | ⬜ | Useful after paste from bank statements. |
@@ -205,15 +214,15 @@ Today: right-click or double-click a tab opens a small menu (`tabMenu()` in `ind
 |---|---|---|
 | PivotTable | ⏸ | Shown disabled. P7. |
 | Sort & Filter › Filter ▾ | 🧪 | Exists. Add "number filters" (>, <, between) and "text contains" ⬜. |
-| Sort & Filter › Show All (clear all filters) | ⬜ | Easy: clear `filter`. |
-| Sort & Filter › Reapply | ⬜ | Re-hides rows edited since filter applied. |
+| Sort & Filter › Show All (clear all filters) | 🧪 | `grid.clearFilters()`. |
+| Sort & Filter › Reapply | 🧪 | `grid.reapplyFilters()`: re-hides rows edited since the filter was applied. |
 | Sort & Filter › Sort ▾ → Custom Sort (multi-column, header toggle) | ⬜ | Extends `sort.js`. |
 | Highlight Duplicates ▾ | ⬜ | Temporary highlight; ignores secret cells. |
 | Manage Duplicates ▾ (remove duplicates) | ⬜ | |
 | Text to Columns ▾ (delimiter, fixed width) | ⬜ | Bank-statement pasting. |
 | Validation ▾ (list, number range, date, custom; error message) | ⬜ | Stored per range in tab record. P5 if heavy. |
 | Insert Drop-Down List | ⬜ | Shortcut to list validation; dropdown arrow in cell. |
-| Fill ▾ | ⬜ | Same handler as Home › Fill. |
+| Fill ▾ | 🧪 | Shared `fill` menu, same handlers as Home › Fill. |
 | Consolidate | ⏸ | |
 | Subtotal | ⬜ | Inserts SUBTOTAL rows by group; needs `SUBTOTAL()` function. |
 | Group / Ungroup rows & columns, Show / Hide Detail | ⬜ | Outline levels; after hide rows works. |
@@ -229,13 +238,13 @@ Today: right-click or double-click a tab opens a small menu (`tabMenu()` in `ind
 |---|---|---|
 | Workbook Views › Normal | ⬜ | Selected, always on. |
 | Page Break Preview, Page Layout | ⏸ | Arrive with printing (P6). |
-| Eye Protection Mode | ⬜ | Warm tint over grid; cheap win. |
-| Highlight Row & Column ▾ | ⬜ | Tint active row + column. |
-| Full Screen | ⬜ | Fullscreen API; Esc exits. |
+| Eye Protection Mode | 🧪 | Soft green tint on cells and headers (`.sg.eye`); cell fills and secret cells keep their own colour. Per user. |
+| Highlight Row & Column ▾ | 🟡 | Toggle 🧪: tints the selected rows and columns (`.sg-c.hl`), per user. Colour choice menu (▾) ⬜. |
+| Full Screen | 🧪 | Fullscreen API on the editor; Esc exits. |
 | Customize Views | ⏸ | |
-| Show › Formula Bar ☑ | ⬜ | Per-user setting. |
-| Show › Headings ☑ | ⬜ | Row numbers / column letters. |
-| Show › Gridlines ☑ | ⬜ | |
+| Show › Formula Bar ☑ | 🧪 | Per-user setting (`po-sheets-view`). |
+| Show › Headings ☑ | 🧪 | Row numbers / column letters. Per user. |
+| Show › Gridlines ☑ | 🧪 | Per user (Excel stores this per sheet; ours is per user for now). |
 | Show › Task Pane ☑ | ❌ | No task pane. Omit. |
 | Zoom › Zoom (dialog/slider), 100% | ⬜ | Scale canvas; Ctrl+wheel. Save per tab. |
 | Zoom to Selection | ⬜ | |
@@ -289,13 +298,13 @@ Today: right-click or double-click a tab opens a small menu (`tabMenu()` in `ind
 |---|---|---|
 | Margins, Orientation, Size, Print Area, Print Titles, Scale to Fit | ⏸ | Arrive with printing. |
 | Themes, Background | ❌ | |
-| Gridlines/Headings view & print | ⬜ | Shares View › Show. |
+| Gridlines/Headings view & print | 🟡 | View part done via View › Show (🧪); print part arrives with printing. |
 
 ### Formulas (enabled after P1)
 | Item | Status | Notes |
 |---|---|---|
 | Insert Function (fx list) | 🧪 | Exists. Add search + argument help ⬜. |
-| AutoSum ▾ | ⬜ | Same as Home. |
+| AutoSum ▾ | 🧪 | Shared `autosum` menu, same handlers as Home. |
 | Function Library category menus (Financial, Logical, Text, Date & Time, Lookup, Math, More) | ⬜ | Built from `formula.js` function list. |
 | Name Manager / Define Name | ⬜ | Named ranges (parent tracker §2.1). |
 | Trace Precedents / Dependents, Remove Arrows | ⬜ | Dependency graph already exists in engine. |
@@ -335,6 +344,7 @@ Charts, PivotTables, Consolidate, Split Window, Page Break Preview, Version hist
 | 4 Dec 2026 | Layout: editor uses the full window width and fits the window height (`fitEditor`); column/row headers and frozen panes are CSS sticky (no jitter on scroll). Fixed cell formats breaking the cell width. |
 | 4 Dec 2026 | Ribbon fits the width: `fit()` steps through compact levels c1–c4 (tighter spacing → big-button labels hidden → small-button labels hidden → smaller icons) until the active tab fits; labels stay as tooltips. |
 | 8 Dec 2026 | Ribbon fit, last step: if c4 still doesn't fit (the Home tab at 1440 px with the Assistant open did not), groups fold from the right into one icon ▾ button each (`.rb-group.fold`), which opens the group's own controls in a popup (`.rb-gpop`). After folding, labels come back while the tab still fits. Plain commands close the popup; menus and palettes opened from inside it work. Browser-checked from 1920 to 820 px. |
+| 11 Dec 2026 | Data / View step 1: Data › Show All, Reapply, Fill; Formulas › AutoSum; View › Show checkboxes, Highlight Row & Column, Eye Protection, Full Screen. Status fixes: Number format select 🟡, P3/P4 🟡. |
 
 ## Grid feel (Excel parity)
 

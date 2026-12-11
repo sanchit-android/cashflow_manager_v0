@@ -157,8 +157,19 @@ test("ribbon: every Excel tab is listed, ids are unique, shared menus resolve", 
   assert.equal(new Set(ids).size, ids.length);
   for (const t of RIBBON) for (const g of t.groups) for (const i of g.items) {
     if (i.icon) assert.ok(ICONS[i.icon], `icon ${i.icon} for ${i.id}`);
-    if (typeof i.menu === "string") assert.ok(["sort", "freeze"].includes(i.menu));
+    if (typeof i.menu === "string") assert.ok(["sort", "freeze", "fill", "autosum"].includes(i.menu));
   }
+});
+
+test("ribbon: Data › Fill and Formulas › AutoSum share Home's menus; View toggles carry a lit state", async () => {
+  const { RIBBON } = await import("../static/js/sheets/ribbon.js");
+  const item = (id) => RIBBON.flatMap((t) => t.groups.flatMap((g) => g.items)).find((i) => i.id === id);
+  assert.equal(item("home.fillDown").menu, "fill");
+  assert.equal(item("data.fill").menu, "fill");
+  assert.equal(item("home.autosum").menu, "autosum");
+  assert.equal(item("fx.autosum").menu, "autosum");
+  assert.deepEqual(["view.highlight", "view.eye", "view.fullscreen"].map((id) => item(id).state), ["vHl", "vEye", "vFs"]);
+  for (const id of ["view.show.fbar", "view.show.grid", "view.show.heads"]) assert.equal(item(id).kind, "check");
 });
 
 test("home editing: fill down/right shifts formulas and keeps formats and secrets", async () => {

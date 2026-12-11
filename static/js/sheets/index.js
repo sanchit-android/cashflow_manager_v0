@@ -28,15 +28,28 @@ export function mountSheets(host, context) {
   else if (remembered && bookRec(remembered)) openBook(remembered);
   else home();
 }
-export function unmountSheets() { flushAll(); dropRibbon(); if (grid) { grid.destroy(); grid = null; } }
+export function unmountSheets() { flushAll(); dropRibbon(); if (document.fullscreenElement && root && root.contains(document.fullscreenElement)) document.exitFullscreen().catch(() => {}); if (grid) { grid.destroy(); grid = null; } }
 // Make the editor end at the bottom of the window, so ribbon, grid and tabs all fit without scrolling the page.
 function fitEditor() {
   const ed = root && root.querySelector(".sh-ed"); if (!ed) return;
+  if (document.fullscreenElement === ed) { ed.style.height = window.innerHeight + "px"; return; }
   const top = ed.getBoundingClientRect().top + window.scrollY;
   ed.style.height = Math.max(260, window.innerHeight - top - 8) + "px"; // resize also fires on browser zoom / resolution change
 }
 let fitBound = false;
 function dropRibbon() { if (ribbon) { ribbon.destroy(); ribbon = null; } }
+// Apply View › Show / Highlight / Eye Protection to the open editor and tick the ribbon to match.
+function applyView() {
+  if (!root || !grid) return;
+  const bar = root.querySelector(".sh-fbar"); if (bar) bar.hidden = !viewPrefs.fbar;
+  grid.setView({ heads: viewPrefs.heads, grid: viewPrefs.grid, hl: viewPrefs.hl, eye: viewPrefs.eye });
+  if (ribbon) for (const k of ["fbar", "grid", "heads"]) ribbon.setCheck(`view.show.${k}`, viewPrefs[k]);
+}
+// Full Screen: refit the editor and light the button when the browser enters or leaves it (Esc too).
+document.addEventListener("fullscreenchange", () => {
+  fitEditor(); requestAnimationFrame(fitEditor);
+  if (ribbon && grid && root) { const c = tabRec(view.tab)?.data.cells?.[grid.current()]; ribbon.setState(cellState(c)); }
+});
 
 // ---------- data ----------
 const books = () => ctx.store.ofType("sheetbook").sort((a, b) => String(b.data.updated || "").localeCompare(String(a.data.updated || "")));
@@ -279,7 +292,12 @@ function filterLabel() {
   });
 }
 
-const cellState = (cell) => (cell && typeof cell === "object" ? { b: cell.b, i: cell.i, u: cell.u, x: cell.x, s: cell.s, f: cell.f, al: cell.al, fs: cell.fs ? String(cell.fs) : "", bg: cell.bg, fc: cell.fc } : {});
+// View › Show / Highlight / Eye Protection: per-user (this browser), like the remembered ribbon tab.
+const LS_VIEW = "po-sheets-view", VIEW_DEFAULT = { fbar: true, grid: true, heads: true, hl: false, eye: false };
+let viewPrefs = (() => { try { return { ...VIEW_DEFAULT, ...JSON.parse(localStorage.getItem(LS_VIEW) || "{}") }; } catch (e) { return { ...VIEW_DEFAULT }; } })();
+const saveView = () => { try { localStorage.setItem(LS_VIEW, JSON.stringify(viewPrefs)); } catch (e) { /* ignore */ } };
+const viewState = () => ({ vHl: viewPrefs.hl, vEye: viewPrefs.eye, vFs: !!(root && document.fullscreenElement === root.querySelector(".sh-ed")) });
+const cellState = (cell) => ({ ...(cell && typeof cell === "object" ? { b: cell.b, i: cell.i, u: cell.u, x: cell.x, s: cell.s, f: cell.f, al: cell.al, fs: cell.fs ? String(cell.fs) : "", bg: cell.bg, fc: cell.fc } : {}), ...viewState() });
 
 function exportAs(kind, getTab) {
   const bk = bookRec(view.book), list = tabsOf(view.book).map((x) => getTab(x.id)), v = (tid, a) => calc.value(tid, a);
@@ -383,6 +401,25 @@ function mountEditorRibbon(getTab) {
     "home.autosum.sum": autosum("SUM"), "home.autosum.avg": autosum("AVERAGE"), "home.autosum.count": autosum("COUNT"),
     "home.autosum.max": autosum("MAX"), "home.autosum.min": autosum("MIN"),
     "view.normal": () => grid.focus(),
+    // Step 1 of the Data / View push (P3 / P4)
+    "data.showAll": act(() => { if (!grid.filteredCount()) { notice("No filters to clear on this tab."); return; } grid.clearFilters(); track("filter:showall"); }),
+    "data.reapply": act(() => { if (!grid.filteredCount()) { notice("No filters on this tab to reapply."); return; } grid.reapplyFilters(); filterLabel(); track("filter:reapply"); }),
+    "view.show.fbar": (on) => setView("fbar", on),
+    "view.show.grid": (on) => setView("grid", on),
+    "view.show.heads": (on) => setView("heads", on),
+    "view.highlight": () => setView("hl", !viewPrefs.hl),
+    "view.eye": () => setView("eye", !viewPrefs.eye),
+    "view.fullscreen": () => {
+      const ed = root.querySelector(".sh-ed");
+      if (document.fullscreenElement) { document.exitFullscreen(); return; }
+      if (!ed.requestFullscreen) { notice("This browser can't show the editor full screen."); return; }
+      ed.requestFullscreen().then(() => track("view:fullscreen"), () => notice("The browser didn't allow full screen."));
+    },
+  };
+  const setView = (k, on) => {
+    viewPrefs = { ...viewPrefs, [k]: !!on }; saveView();
+    applyView(); refresh(); grid.focus();
+    track(`view:${k}:${on ? "on" : "off"}`);
   };
   for (const [v] of FILL_COLORS) actions[`home.fill.${v ? v.slice(1) : "none"}`] = act(() => { grid.toggle("bg", v || null); track("fill-colour"); });
   const hexOk = (v) => /^#[0-9A-F]{6}$/i.test(v);
@@ -397,7 +434,7 @@ function mountEditorRibbon(getTab) {
   host.querySelector('[data-q="undo"]').onclick = act(() => grid.undo());
   host.querySelector('[data-q="redo"]').onclick = act(() => grid.undo(true));
   host.querySelector('.rb-btn[data-id="view.normal"]').classList.add("on");
-  filterLabel(); refresh();
+  applyView(); filterLabel(); refresh();
 }
 
 // Find / Replace (Ctrl+F / Ctrl+H) in this tab. Docked top-right so the grid stays visible. Secret cells are never searched.
