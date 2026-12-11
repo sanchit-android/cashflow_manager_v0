@@ -22,13 +22,18 @@ function compare(x, y, dir) {
 }
 
 export function sortChanges(cells, range, keyCol, dir, valueOf, skip) {
+  return sortByKeys(cells, range, [{ c: keyCol, dir }], valueOf, skip);
+}
+
+/** Custom sort (Data › Sort › Custom sort…): levels = [{ c, dir }], the first level wins, later ones break ties. */
+export function sortByKeys(cells, range, levels, valueOf, skip) {
   const { ca, cb, ra, rb } = range;
-  if (rb <= ra) return [];
+  if (rb <= ra || !levels.length) return [];
   const rows = [];
-  for (let r = ra; r <= rb; r++) if (!skip || !skip(r)) rows.push({ r, key: valueOf(addr(keyCol, r)) });
+  for (let r = ra; r <= rb; r++) if (!skip || !skip(r)) rows.push({ r, keys: levels.map((l) => valueOf(addr(l.c, r))) });
   if (rows.length < 2) return [];
   const slots = rows.map((x) => x.r);
-  rows.sort((p, q) => compare(p.key, q.key, dir) || p.r - q.r); // stable
+  rows.sort((p, q) => { for (let i = 0; i < levels.length; i++) { const d = compare(p.keys[i], q.keys[i], levels[i].dir); if (d) return d; } return p.r - q.r; }); // stable
   const changes = [];
   rows.forEach((src, i) => {
     const to = slots[i];

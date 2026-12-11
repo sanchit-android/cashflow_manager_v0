@@ -297,8 +297,8 @@ export const RIBBON = [
       { id: "data.sortMenu", label: "Sort", icon: "sort", size: "lg", menu: "sort" },
     ] },
     { label: "Data Tools", items: [
-      { id: "data.dupes", label: "Highlight Duplicates", icon: "dupes", size: "lg" },
-      { id: "data.manageDupes", label: "Manage Duplicates", icon: "manageDupes", size: "lg" },
+      { id: "data.dupes", label: "Highlight Duplicates", icon: "dupes", size: "lg", state: "dupes", menu: [{ id: "data.dupes.set", label: "Highlight in the selection" }, { id: "data.dupes.clear", label: "Clear highlight" }, { note: "Same value twice or more, ignoring case. Blank and secret cells are left out. One cell selected = the block of data around it." }] },
+      { id: "data.manageDupes", label: "Manage Duplicates", icon: "manageDupes", size: "lg", menu: [{ id: "data.dupes.remove", label: "Remove duplicates…" }] },
       { id: "data.textCols", label: "Text to Columns", icon: "textCols", size: "lg" },
       { id: "data.validation", label: "Validation", icon: "validation", size: "lg" },
       { id: "data.fill", label: "Fill", icon: "fillDown", size: "lg", menu: "fill" },

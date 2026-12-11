@@ -12,6 +12,7 @@ import { addr, parseAddr, numToCol, isErr, shiftFormula, fromSerial } from "./fo
 import { sortChanges, usedSize } from "./sort.js";
 import { hiddenRows, columnValues, activeColumns, rowIndex, rowAt } from "./filter.js";
 import { callAt, hintParts, nameAt, signature } from "./fnhelp.js";
+import { duplicateCells } from "./data.js";
 import { hasFmt, tidy, fillChanges, transpose, shiftCells, shiftKeys, hideSpan, unhideNear, shiftList, unionSorted, fitWidth, clampZoom, fitZoom } from "./editing.js";
 
 const ROW_H = 28, HEAD_H = 26, ROWHEAD_W = 46, DEF_W = 104, OVERSCAN = 4;
@@ -58,7 +59,7 @@ export function mountGrid(host, opts) {
   const selEl = root.querySelector(".sg-sel"), curEl = root.querySelector(".sg-cur"), edit = root.querySelector(".sg-edit"), keys = root.querySelector(".sg-keys");
   const refsEl = root.querySelector(".sg-refs"), tipEl = root.querySelector(".sg-tip"), acEl = root.querySelector(".sg-ac");
 
-  const S = { cur: { c: 1, r: 1 }, anchor: { c: 1, r: 1 }, editing: false, enterMode: false, pt: null, ptDrag: false, bar: null, rows: 200, cols: 26, colX: [0], raf: 0, undo: [], redo: [], revealed: new Map(), clip: null, hidden: [], hiddenSet: new Set(), maxR: 0, filterDirty: true, fhidden: [], hideC: new Set(), hh: HEAD_H, hw: ROWHEAD_W, z: 1 };
+  const S = { cur: { c: 1, r: 1 }, anchor: { c: 1, r: 1 }, editing: false, enterMode: false, pt: null, ptDrag: false, bar: null, rows: 200, cols: 26, colX: [0], raf: 0, undo: [], redo: [], revealed: new Map(), clip: null, hidden: [], hiddenSet: new Set(), maxR: 0, filterDirty: true, fhidden: [], hideC: new Set(), hh: HEAD_H, hw: ROWHEAD_W, z: 1, dupRange: null, dupSet: new Set(), dupDirty: false };
   // View › Show and highlight options (per user, set by index.js): headings, gridlines, row & column highlight, eye protection.
   const V = { heads: true, grid: true, hl: false, eye: false };
 
@@ -103,11 +104,13 @@ export function mountGrid(host, opts) {
     let c1 = c0; while (c1 < S.cols && S.colX[c1] < sl + vw) c1++;
     c0 = Math.max(1, c0 - 1); c1 = Math.min(S.cols, c1 + 1);
     const now = Date.now(), f = fz();
+    // Data › Highlight Duplicates: temporary (not saved), recomputed after edits.
+    if (S.dupDirty) { S.dupDirty = false; S.dupSet = S.dupRange ? duplicateCells(tab.cells, S.dupRange, shownText) : new Set(); }
     const hlRow = (r) => r >= Math.min(S.cur.r, S.anchor.r) && r <= Math.max(S.cur.r, S.anchor.r);
     const hlCol = (c) => c >= Math.min(S.cur.c, S.anchor.c) && c <= Math.max(S.cur.c, S.anchor.c);
     const cellHtml = (c, r) => {
       const a = numToCol(c) + r, cell = cellAt(a);
-      let cls = "sg-c" + (r === f.r ? " fz-r" : "") + (c === f.c ? " fz-c" : "") + (V.hl && (hlRow(r) || hlCol(c)) ? " hl" : "");
+      let cls = "sg-c" + (S.dupSet.has(a) ? " dup" : "") + (r === f.r ? " fz-r" : "") + (c === f.c ? " fz-c" : "") + (V.hl && (hlRow(r) || hlCol(c)) ? " hl" : "");
       const at = `style="left:${x0(c)}px;top:${y0(r)}px;width:${width(c)}px;"`; // ends in ";" so formats can be appended
       if (cell == null) return `<div class="${cls}" ${at}></div>`;
       if ((rawOf(cell) === "" || rawOf(cell) == null) && !(typeof cell === "object" && cell.s)) {
@@ -218,6 +221,7 @@ export function mountGrid(host, opts) {
       calc.changed(tab.id, x.a);
     }
     if (record) { S.undo.push(real); if (S.undo.length > 200) S.undo.shift(); S.redo = []; }
+    if (S.dupRange) S.dupDirty = true;
     measure(); schedule(); notifySelect();
     opts.onChange && opts.onChange(real);
   }
@@ -737,13 +741,18 @@ export function mountGrid(host, opts) {
 
   measure(); schedule();
   return {
-    setTab(t) { tab = t; S.filterDirty = true; S.undo = []; S.redo = []; S.cur = { c: 1, r: 1 }; S.anchor = { c: 1, r: 1 }; scroll.scrollTop = 0; scroll.scrollLeft = 0; measure(); schedule(); notifySelect(); },
+    setTab(t) { tab = t; S.dupRange = null; S.dupSet = new Set(); S.filterDirty = true; S.undo = []; S.redo = []; S.cur = { c: 1, r: 1 }; S.anchor = { c: 1, r: 1 }; scroll.scrollTop = 0; scroll.scrollLeft = 0; measure(); schedule(); notifySelect(); },
     refresh() { measure(); schedule(); },
     focus() { keys.focus({ preventScroll: true }); },
     // Set many raw values as one undo step: [{ a, raw }].
     setMany(list) { if (opts.readOnly) return; apply(list.map(({ a, raw }) => { const before = cellAt(a); return { a, before, after: withRaw(before, raw) }; })); },
     select, setRaw, toggle, attachBar, mapCells, fill, insertDelete, undo,
     clearUndo() { S.undo = []; S.redo = []; }, copyText, paste, startEdit, sort, setFreeze, freeze: fz, setFilter,
+    applyChanges(ch) { if (!opts.readOnly) apply(ch); },
+    shownText,
+    // Highlight Duplicates in range (null clears). Returns how many cells are highlighted.
+    setDupes(range) { S.dupRange = range; S.dupSet = range ? duplicateCells(tab.cells, range, shownText) : new Set(); S.dupDirty = false; schedule(); return S.dupSet.size; },
+    dupesOn: () => !!S.dupRange,
     hide, setWidth, setZoom, zoomToSelection, zoom: () => S.z, autoFit: (ca, cb) => { if (ca == null) { const r = rangeAddr(); ca = r.ca; cb = r.cb; } autoFit(ca, Math.min(cb ?? ca, S.cols)); },
     colWidth: (c) => (tab.widths && tab.widths[c]) || DEF_W,
     filterValues: (c) => columnValues(c, S.maxR, shownText),

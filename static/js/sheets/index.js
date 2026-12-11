@@ -9,6 +9,8 @@ import { mountGrid, displayValue } from "./grid.js";
 import { toXlsx, toCsv, download } from "./export.js";
 import { TEMPLATES } from "./templates.js";
 import { mountRibbon, ICONS, FILL_COLORS, FONT_COLORS } from "./ribbon.js";
+import { sortByKeys, usedSize } from "./sort.js";
+import { currentRegion, splitText, textToColumns, removeDuplicates } from "./data.js";
 import { zoomStep, clampZoom, tidy, clearFormat, clearContent, autoSumRange, autoSumCells, stepDecimals, stepFontSize, adjustRefs, findMatches, replaceText } from "./editing.js";
 
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -306,7 +308,7 @@ function filterLabel() {
 const LS_VIEW = "po-sheets-view", VIEW_DEFAULT = { fbar: true, grid: true, heads: true, hl: false, eye: false };
 let viewPrefs = (() => { try { return { ...VIEW_DEFAULT, ...JSON.parse(localStorage.getItem(LS_VIEW) || "{}") }; } catch (e) { return { ...VIEW_DEFAULT }; } })();
 const saveView = () => { try { localStorage.setItem(LS_VIEW, JSON.stringify(viewPrefs)); } catch (e) { /* ignore */ } };
-const viewState = () => ({ vHl: viewPrefs.hl, vEye: viewPrefs.eye, vFs: !!(root && document.fullscreenElement === root.querySelector(".sh-ed")) });
+const viewState = () => ({ dupes: !!(grid && grid.dupesOn()), vHl: viewPrefs.hl, vEye: viewPrefs.eye, vFs: !!(root && document.fullscreenElement === root.querySelector(".sh-ed")) });
 const cellState = (cell) => ({ ...(cell && typeof cell === "object" ? { b: cell.b, i: cell.i, u: cell.u, x: cell.x, s: cell.s, f: cell.f, al: cell.al, fs: cell.fs ? String(cell.fs) : "", bg: cell.bg, fc: cell.fc } : {}), ...viewState() });
 
 function exportAs(kind, getTab) {
@@ -416,6 +418,16 @@ function mountEditorRibbon(getTab) {
     "home.cols.hide": () => hideCmd("c", true), "home.cols.unhide": () => hideCmd("c", false),
     "home.cols.width": () => widthDialog(),
     "home.cols.autofit": () => { grid.autoFit(); track("cols:autofit"); grid.focus(); },
+    // Data tools (step 4): duplicates, Text to Columns, Custom sort
+    "data.dupes.set": act(() => {
+      const r = dataRange(); if (!r) { notice("Select some data first."); return; }
+      const n = grid.setDupes(r); track("dupes:highlight");
+      if (!n) notice(`No duplicates in ${rangeLabel(r)}.`);
+    }),
+    "data.dupes.clear": act(() => grid.setDupes(null)),
+    "data.dupes.remove": () => removeDupesDialog(),
+    "data.textCols": () => textColsDialog(),
+    "sort.custom": () => customSortDialog(),
     // View › Zoom (step 3)
     "view.zoom": () => zoomDialog(),
     "view.zoom100": () => zoomTo(1, "100"),
@@ -523,6 +535,143 @@ function findDialog(mode) {
 }
 
 // Go To (Ctrl+G): a cell like B12 or a range like A1:C20.
+// ---------- Data tools (SHEETS-RIBBON-PLAN P3) ----------
+const colName = (c) => addr(c, 1).replace(/\d+$/, "");
+const rangeLabel = (r) => `${addr(r.ca, r.ra)}:${addr(r.cb, r.rb)}`;
+// The range a Data tool works on: the selection, cut down to the used area; one cell = the block of data around it.
+function dataRange() {
+  const sel = grid.range(), cells = tabRec(view.tab).data.cells || {};
+  if (sel.ca === sel.cb && sel.ra === sel.rb) return currentRegion(cells, sel.ca, sel.ra);
+  const { maxR, maxC } = usedSize(cells);
+  const r = { ca: sel.ca, cb: Math.min(sel.cb, maxC), ra: sel.ra, rb: Math.min(sel.rb, maxR) };
+  return r.cb >= r.ca && r.rb >= r.ra ? r : null;
+}
+// Header row labels for column pickers: "B · Amount" (secret headers stay masked).
+const colLabel = (c, r, header) => { const t = header ? grid.shownText(c, r) : ""; return t ? `${colName(c)} · ${t.slice(0, 40)}` : `Column ${colName(c)}`; };
+
+function removeDupesDialog() {
+  const r = dataRange(); if (!r) { notice("Select the data to check for duplicates first."); return; }
+  if (r.rb - r.ra < 1) { notice("Select at least two rows."); return; }
+  let header = r.ra === 1;
+  const back = modal(`<h2>Remove duplicates</h2>
+    <p class="muted small">In ${rangeLabel(r)}. Rows that repeat in the ticked columns are removed (the first one stays) and the rows below move up. Case is ignored; a row with a secret cell in these columns is always kept.</p>
+    <label class="sh-check-row"><input type="checkbox" id="rd-head"${header ? " checked" : ""}> My data has headers</label>
+    <p class="row small"><button type="button" class="link-btn" id="rd-all">Select all</button><button type="button" class="link-btn" id="rd-none">Unselect all</button></p>
+    <div class="sh-collist" id="rd-cols"></div>
+    <p class="row"><button type="button" class="primary" id="rd-ok">Remove duplicates</button></p><p class="muted small" id="rd-msg"></p>`);
+  const list = back.querySelector("#rd-cols");
+  const draw = () => {
+    const was = new Set([...list.querySelectorAll("input:not(:checked)")].map((b) => +b.dataset.c));
+    list.innerHTML = Array.from({ length: r.cb - r.ca + 1 }, (_, i) => r.ca + i).map((c) => `<label class="sh-check-row"><input type="checkbox" data-c="${c}"${was.has(c) ? "" : " checked"}> ${esc(colLabel(c, r.ra, header))}</label>`).join("");
+  };
+  draw();
+  back.querySelector("#rd-head").onchange = (e) => { header = e.target.checked; draw(); };
+  back.querySelector("#rd-all").onclick = () => list.querySelectorAll("input").forEach((b) => (b.checked = true));
+  back.querySelector("#rd-none").onclick = () => list.querySelectorAll("input").forEach((b) => (b.checked = false));
+  back.querySelector("#rd-ok").onclick = () => {
+    const keys = [...list.querySelectorAll("input:checked")].map((b) => +b.dataset.c);
+    if (!keys.length) { back.querySelector("#rd-msg").textContent = "Tick at least one column."; return; }
+    const res = removeDuplicates(tabRec(view.tab).data.cells, r, keys, header, (c, rr) => grid.shownText(c, rr));
+    back.close();
+    if (res.removed) { grid.applyChanges(res.changes); grid.select(addr(r.ca, r.ra)); grid.select(addr(r.cb, r.ra + (header ? 1 : 0) + res.kept - 1), true); }
+    notice(res.removed ? `Removed ${res.removed} duplicate row${res.removed === 1 ? "" : "s"}; ${res.kept} unique row${res.kept === 1 ? "" : "s"} remain.` : "No duplicates found.");
+    ctx.track && ctx.track("sheets:dupes:remove");
+  };
+}
+
+function textColsDialog() {
+  const sel = grid.range(), cells = tabRec(view.tab).data.cells || {};
+  if (sel.ca !== sel.cb) { notice("Text to Columns works on one column at a time: select cells in a single column."); return; }
+  const c = sel.ca, reg = sel.ra === sel.rb ? currentRegion(cells, c, sel.ra) : null;
+  const ra = reg ? reg.ra : sel.ra, rb = reg ? reg.rb : Math.min(sel.rb, usedSize(cells).maxR);
+  if (rb < ra) { notice("Select the cells to split first."); return; }
+  const back = modal(`<h2>Text to Columns</h2>
+    <p class="muted small">Splits ${addr(c, ra)}:${addr(c, rb)} into this column and the ones to its right. Secret cells and formulas are left alone.</p>
+    <div class="row small" role="radiogroup" aria-label="Split by"><label class="sh-check-row"><input type="radio" name="tc-mode" value="d" checked> Delimited</label><label class="sh-check-row"><input type="radio" name="tc-mode" value="f"> Fixed width</label></div>
+    <div id="tc-d"><div class="row small">${[["\t", "Tab"], [",", "Comma"], [";", "Semicolon"], [" ", "Space"]].map(([d, l]) => `<label class="sh-check-row"><input type="checkbox" data-d="${esc(d)}"${d === "," ? " checked" : ""}> ${l}</label>`).join("")}
+      <label class="sh-check-row">Other <input id="tc-other" maxlength="3" size="3" spellcheck="false" autocomplete="off"></label></div>
+      <div class="row small"><label class="sh-check-row"><input type="checkbox" id="tc-run"> Treat consecutive delimiters as one</label><label class="sh-check-row"><input type="checkbox" id="tc-q" checked> Text in "quotes" stays together</label></div></div>
+    <div id="tc-f" hidden><label class="sh-fd-row">Break after character <input id="tc-fixed" placeholder="10, 25" spellcheck="false" autocomplete="off"></label></div>
+    <div class="sh-tc-prev" id="tc-prev" aria-live="polite"></div>
+    <p class="row"><button type="button" class="primary" id="tc-ok">Split</button></p><p class="muted small" id="tc-msg"></p>`);
+  const $ = (q) => back.querySelector(q);
+  const opts = () => {
+    if (back.querySelector("input[name=tc-mode]:checked").value === "f") return { fixed: $("#tc-fixed").value.split(/[,\s]+/).map(Number).filter((n) => n > 0) };
+    const d = [...back.querySelectorAll("[data-d]:checked")].map((b) => b.dataset.d).join("") + $("#tc-other").value;
+    return { delims: d, consecutive: $("#tc-run").checked, quote: $("#tc-q").checked ? '"' : "" };
+  };
+  let confirmFor = -1;
+  const preview = () => {
+    const o = opts(), rows = [];
+    for (let r = ra; r <= rb && rows.length < 6; r++) {
+      const cell = cells[addr(c, r)], raw = cell && typeof cell === "object" ? cell.v : cell;
+      if (raw == null || raw === "") continue;
+      if (cell && typeof cell === "object" && cell.s) { rows.push('<tr><td class="muted"><em>secret, skipped</em></td></tr>'); continue; }
+      if (String(raw).startsWith("=")) { rows.push('<tr><td class="muted"><em>formula, skipped</em></td></tr>'); continue; }
+      rows.push(`<tr>${splitText(String(raw), o).map((p) => `<td>${esc(p)}</td>`).join("")}</tr>`);
+    }
+    $("#tc-prev").innerHTML = rows.length ? `<table>${rows.join("")}</table>` : '<p class="muted small">Nothing to split.</p>';
+    confirmFor = -1; $("#tc-msg").textContent = ""; $("#tc-ok").textContent = "Split";
+  };
+  back.querySelectorAll("input").forEach((i) => (i.oninput = i.onchange = () => { $("#tc-d").hidden = back.querySelector("input[name=tc-mode]:checked").value !== "d"; $("#tc-f").hidden = !$("#tc-d").hidden; preview(); }));
+  preview();
+  $("#tc-ok").onclick = () => {
+    const o = opts();
+    if (!o.fixed && !o.delims) { $("#tc-msg").textContent = "Pick at least one delimiter."; return; }
+    if (o.fixed && !o.fixed.length) { $("#tc-msg").textContent = "Type where to break, like 10, 25."; return; }
+    const res = textToColumns(cells, c, ra, rb, o);
+    if (res.maxParts + c - 1 > 200) { $("#tc-msg").textContent = "That would need more than 200 columns."; return; }
+    if (res.overwrite && confirmFor !== res.overwrite) {
+      confirmFor = res.overwrite; $("#tc-ok").textContent = "Replace and split";
+      $("#tc-msg").textContent = `This replaces ${res.overwrite} filled cell${res.overwrite === 1 ? "" : "s"} to the right. Click again to go ahead (Undo brings them back).`;
+      return;
+    }
+    back.close();
+    grid.setMany(res.writes);
+    const skipped = res.secret + res.formulas;
+    if (skipped) notice(`Split done. Left alone: ${res.secret ? `${res.secret} secret` : ""}${res.secret && res.formulas ? " and " : ""}${res.formulas ? `${res.formulas} formula` : ""} cell${skipped === 1 ? "" : "s"}.`);
+    ctx.track && ctx.track("sheets:textcols:" + (o.fixed ? "fixed" : "delimited"));
+  };
+}
+
+function customSortDialog() {
+  const r = dataRange(); if (!r) { notice("Select the data to sort first."); return; }
+  let header = r.ra === 1;
+  const levels = [{ c: grid.range().ca >= r.ca && grid.range().ca <= r.cb ? grid.range().ca : r.ca, dir: "asc" }];
+  const back = modal(`<h2>Custom sort</h2>
+    <p class="muted small">Sorts ${rangeLabel(r)} by up to 3 columns: the first decides, the next ones break ties. Rows hidden by a filter stay put.</p>
+    <label class="sh-check-row"><input type="checkbox" id="cs-head"${header ? " checked" : ""}> My data has headers</label>
+    <div class="sh-sortlevels" id="cs-levels"></div>
+    <p class="row"><button type="button" id="cs-add">＋ Add level</button></p>
+    <p class="row"><button type="button" class="primary" id="cs-ok">Sort</button></p>`);
+  const box = back.querySelector("#cs-levels");
+  const cols = () => Array.from({ length: r.cb - r.ca + 1 }, (_, i) => r.ca + i);
+  const draw = () => {
+    box.innerHTML = levels.map((l, i) => `<div class="sh-sortlevel" data-i="${i}"><span class="muted small">${i ? "Then by" : "Sort by"}</span>
+      <select data-k="c" aria-label="Column">${cols().map((c) => `<option value="${c}"${c === l.c ? " selected" : ""}>${esc(colLabel(c, r.ra, header))}</option>`).join("")}</select>
+      <select data-k="dir" aria-label="Order"><option value="asc"${l.dir === "asc" ? " selected" : ""}>A → Z, smallest first</option><option value="desc"${l.dir === "desc" ? " selected" : ""}>Z → A, largest first</option></select>
+      ${i ? '<button type="button" class="link-btn" data-del aria-label="Remove this level">✕</button>' : ""}</div>`).join("");
+    box.querySelectorAll(".sh-sortlevel").forEach((row) => {
+      const i = +row.dataset.i;
+      row.querySelector('[data-k="c"]').onchange = (e) => (levels[i].c = +e.target.value);
+      row.querySelector('[data-k="dir"]').onchange = (e) => (levels[i].dir = e.target.value);
+      const del = row.querySelector("[data-del]"); if (del) del.onclick = () => { levels.splice(i, 1); draw(); };
+    });
+    back.querySelector("#cs-add").disabled = levels.length >= 3;
+  };
+  draw();
+  back.querySelector("#cs-head").onchange = (e) => { header = e.target.checked; draw(); };
+  back.querySelector("#cs-add").onclick = () => { if (levels.length < 3) { levels.push({ c: cols().find((c) => !levels.some((l) => l.c === c)) || r.ca, dir: "asc" }); draw(); } };
+  back.querySelector("#cs-ok").onclick = () => {
+    back.close();
+    const range = { ...r, ra: r.ra + (header ? 1 : 0) };
+    const ch = sortByKeys(tabRec(view.tab).data.cells, range, levels, (a) => calc.value(view.tab, a), (row) => grid.isHidden(row));
+    if (!ch.length) { notice("Nothing to sort: select at least two rows of data."); return; }
+    grid.applyChanges(ch);
+    ctx.track && ctx.track("sheets:sort:custom:" + levels.length);
+  };
+}
+
 // ---------- zoom (View › Zoom, the − 100% + control, Ctrl+wheel) ----------
 // Saved per tab, like Excel, as a whole percent in the encrypted tab record (100 = not stored).
 function restoreZoom() {

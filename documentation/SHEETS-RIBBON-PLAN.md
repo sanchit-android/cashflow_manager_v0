@@ -133,6 +133,18 @@ After P1 enabled tabs = File, Home, Formulas, Data, View. Since P2 (rows/columns
 - Tests: `zoom:`. 112/112 pass, build OK.
 - **To check in a browser:** clicks land on the right cell at 50% and 200% (with frozen panes too), sticky headers while zoomed, pinch on a Mac trackpad, the in-cell editor and function tooltip at 150%.
 
+**Built 11 Dec (step 4: Data tools for bank statements), not yet browser-checked:**
+- New pure module `static/js/sheets/data.js`: `currentRegion`, `splitText`, `textToColumns`, `duplicateCells`, `removeDuplicates`. `sort.js` gains `sortByKeys` (multi-level; `sortChanges` now calls it).
+- Range rule for every Data tool: the selection cut to the used area; a single selected cell = Excel's current region (the block of data around it).
+- **Text to Columns** (Data › Text to Columns): one column; delimited (Tab, Comma, Semicolon, Space, Other; consecutive as one; "quoted text" stays together) or fixed width (break positions). Live preview of the first rows. Warns before replacing filled cells to the right; one undo step. Numbers like `1,234.50` become numbers (same parsing as typing). A piece starting with `=` is kept as text (leading space), so a statement can't inject a formula.
+- **Remove duplicates** (Data › Manage Duplicates): header toggle, pick key columns (labelled from the header row). Keeps the first row, moves kept rows up inside the range's own columns (like Excel), shifts relative refs in moved formulas; one undo step; reports removed / remaining.
+- **Highlight Duplicates** (Data › Highlight Duplicates ▾ Highlight / Clear): temporary orange tint (not saved, cleared on tab switch), recomputed after edits; button lit while on.
+- **Custom sort** (Sort ▾ › Custom sort…, Home and Data): up to 3 levels, header toggle, A→Z / Z→A each; rows hidden by a filter stay put.
+- Secrets: never split (skipped and reported), never highlighted, never counted as duplicates (a key with a secret cell is always kept), header labels in pickers stay masked.
+- Tracking: `sheets:textcols:<delimited|fixed>|dupes:highlight|dupes:remove|sort:custom:<levels>`.
+- Tests: `data: current region…`, `data: text to columns…`, `data: duplicates…`, `sort: custom sort…`. 116/116 pass, build OK.
+- **To check in a browser:** paste a real bank statement CSV into one column and split it; dialog layout on a phone; Remove duplicates with a filter on.
+
 ---
 
 ## P2 — Home tab (primary)
@@ -218,7 +230,7 @@ Today: right-click or double-click a tab opens a small menu (`tabMenu()` in `ind
 |---|---|---|
 | Fill ▾ (down, right, series) + drag fill handle | 🟡 | Down/Right + Ctrl+D / Ctrl+R 🧪 (formulas shift; formats and secret flag travel). Series and drag handle ⬜. |
 | AutoSum ▾ (Sum, Average, Count, Max, Min) | 🧪 | One cell: numbers above, else left. A range: totals under each column (or at the right of one row). |
-| Sort ▾ | 🟡 | A→Z / Z→A exist. Custom sort (multi-level) in P3. |
+| Sort ▾ | 🧪 | A→Z / Z→A, Custom sort… (multi-level). |
 | Filter ▾ | 🧪 | Exists. |
 | Freeze Panes ▾ | 🧪 | Exists. |
 | Find ▾ (Find, Replace, Go To) | 🧪 | Ctrl+F / Ctrl+H / Ctrl+G. Docked dialog: Find next, Find all (clickable list), Replace, Replace all (one undo step); match case, entire cell, look in values/formulas. Secret cells and filtered-out rows are skipped; in Values mode Replace leaves formula cells alone. This tab only — "whole workbook" ⬜. |
@@ -238,10 +250,10 @@ Today: right-click or double-click a tab opens a small menu (`tabMenu()` in `ind
 | Sort & Filter › Filter ▾ | 🧪 | Exists. Add "number filters" (>, <, between) and "text contains" ⬜. |
 | Sort & Filter › Show All (clear all filters) | 🧪 | `grid.clearFilters()`. |
 | Sort & Filter › Reapply | 🧪 | `grid.reapplyFilters()`: re-hides rows edited since the filter was applied. |
-| Sort & Filter › Sort ▾ → Custom Sort (multi-column, header toggle) | ⬜ | Extends `sort.js`. |
-| Highlight Duplicates ▾ | ⬜ | Temporary highlight; ignores secret cells. |
-| Manage Duplicates ▾ (remove duplicates) | ⬜ | |
-| Text to Columns ▾ (delimiter, fixed width) | ⬜ | Bank-statement pasting. |
+| Sort & Filter › Sort ▾ → Custom Sort (multi-column, header toggle) | 🧪 | `sortByKeys`, up to 3 levels. Also in Home › Sort ▾. |
+| Highlight Duplicates ▾ | 🧪 | Temporary highlight (not saved); ignores case, blanks and secret cells. |
+| Manage Duplicates ▾ (remove duplicates) | 🧪 | Dialog: header toggle, key columns. Secret keys are never duplicates. |
+| Text to Columns ▾ (delimiter, fixed width) | 🧪 | Dialog with preview; skips secret and formula cells. Dates stay text (Format Conversion ⬜). |
 | Validation ▾ (list, number range, date, custom; error message) | ⬜ | Stored per range in tab record. P5 if heavy. |
 | Insert Drop-Down List | ⬜ | Shortcut to list validation; dropdown arrow in cell. |
 | Fill ▾ | 🧪 | Shared `fill` menu, same handlers as Home › Fill. |
@@ -369,6 +381,7 @@ Charts, PivotTables, Consolidate, Split Window, Page Break Preview, Version hist
 | 11 Dec 2026 | Data / View step 1: Data › Show All, Reapply, Fill; Formulas › AutoSum; View › Show checkboxes, Highlight Row & Column, Eye Protection, Full Screen. Status fixes: Number format select 🟡, P3/P4 🟡. |
 | 11 Dec 2026 | Step 2: hide/unhide rows and columns (ribbon, header right-click menu, Ctrl+9/0), column width dialog, AutoFit; hidden rows/columns kept in .xlsx export. Fixed column widths not saving. Row height moved to Wrap Text. |
 | 11 Dec 2026 | Step 3: View › Zoom (dialog, 100%, Zoom to Selection), − % + control in the tab bar, Ctrl+wheel / pinch; saved per tab. |
+| 11 Dec 2026 | Step 4: Data › Text to Columns, Remove duplicates, Highlight Duplicates, Custom sort (new `data.js`, `sortByKeys`). |
 
 ## Grid feel (Excel parity)
 

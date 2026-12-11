@@ -261,3 +261,18 @@ body:has(.sh-ed) .app-foot { display: none; }
 .sh-zoom-presets button { padding: 6px 12px; }
 .sh-zoom-presets button.on { border-color: var(--accent); color: var(--accent); font-weight: 700; }
 .sh-fd-row input[type=number] { width: 90px; }
+
+/* Data tools: Highlight Duplicates, Remove duplicates, Text to Columns, Custom sort (SHEETS-RIBBON-PLAN P3). */
+.sg-c.dup { background-image: linear-gradient(color-mix(in srgb, #f4a259 34%, transparent), color-mix(in srgb, #f4a259 34%, transparent)); color: color-mix(in srgb, #9a3412 75%, var(--text)); }
+.sh-check-row { display: inline-flex; align-items: center; gap: 6px; margin: 3px 14px 3px 0; font-size: 14px; }
+.sh-check-row input[type=checkbox], .sh-check-row input[type=radio] { width: auto; margin: 0; }
+.sh-check-row input:not([type]) { width: 3.5em; padding: 3px 6px; }
+.sh-collist { display: flex; flex-direction: column; max-height: 220px; overflow: auto; padding: 6px 8px; border: 1px solid var(--border); border-radius: 8px; margin: 4px 0 10px; }
+.sh-tc-prev { max-height: 180px; overflow: auto; margin: 10px 0; border: 1px solid var(--border); border-radius: 8px; }
+.sh-tc-prev table { border-collapse: collapse; font: 12.5px/1.3 var(--grid-font, ui-monospace, Consolas, monospace); }
+.sh-tc-prev td { padding: 4px 8px; border-right: 1px solid var(--sh-line, var(--border)); border-bottom: 1px solid var(--sh-line, var(--border)); white-space: nowrap; max-width: 220px; overflow: hidden; text-overflow: ellipsis; }
+.sh-tc-prev p { margin: 8px; }
+.sh-sortlevels { display: flex; flex-direction: column; gap: 8px; margin: 10px 0; }
+.sh-sortlevel { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.sh-sortlevel > span { min-width: 52px; }
+.sh-sortlevel select { width: auto; min-width: 0; max-width: 230px; }

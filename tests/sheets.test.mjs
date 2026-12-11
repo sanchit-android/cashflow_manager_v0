@@ -299,3 +299,61 @@ test("zoom: clamp to 50–200%, preset steps for − / +, zoom to selection", as
   assert.equal(fitZoom(1000, 300, 800, 600), 0.8);
   assert.equal(fitZoom(9000, 9000, 800, 600), 0.5);
 });
+
+test("data: current region grows to the block around a cell, stops at empty rows/columns", async () => {
+  const { currentRegion } = await import("../static/js/sheets/data.js");
+  const cells = { A1: "Date", B1: "Amt", A2: "x", B2: "5", B3: "7", D1: "far", A6: "other" };
+  assert.deepEqual(currentRegion(cells, 1, 2), { ca: 1, cb: 2, ra: 1, rb: 3 });
+  assert.deepEqual(currentRegion(cells, 4, 1), { ca: 4, cb: 4, ra: 1, rb: 1 });
+  assert.equal(currentRegion(cells, 8, 10), null);
+  assert.deepEqual(currentRegion(cells, 1, 4), { ca: 1, cb: 2, ra: 1, rb: 4 }); // a blank cell touching the block
+});
+
+test("data: text to columns splits by delimiters, quotes, runs, fixed width; skips secrets and formulas", async () => {
+  const { splitText, textToColumns } = await import("../static/js/sheets/data.js");
+  assert.deepEqual(splitText('05/12/2026,"Swiggy, Bangalore",-450.00', { delims: "," }), ["05/12/2026", "Swiggy, Bangalore", "-450.00"]);
+  assert.deepEqual(splitText("a  b", { delims: " " }), ["a", "", "b"]);
+  assert.deepEqual(splitText("a  b", { delims: " ", consecutive: true }), ["a", "b"]);
+  assert.deepEqual(splitText("a;b\tc", { delims: ";\t" }), ["a", "b", "c"]);
+  assert.deepEqual(splitText('"say ""hi"""', { delims: ",", quote: '"' }), ['say "hi"']);
+  assert.deepEqual(splitText("20261205UPI-ZOMATO  450", { fixed: [8, 20] }), ["20261205", "UPI-ZOMATO", "450"]);
+  const cells = { A1: "a,b", A2: { v: "x,y", s: 1 }, A3: "=B9", A4: "p,=q", B1: "old" };
+  const out = textToColumns(cells, 1, 1, 4, { delims: "," });
+  assert.deepEqual(out.writes, [{ a: "A1", raw: "a" }, { a: "B1", raw: "b" }, { a: "A4", raw: "p" }, { a: "B4", raw: " =q" }]);
+  assert.equal(out.overwrite, 1);
+  assert.equal(out.secret, 1);
+  assert.equal(out.formulas, 1);
+  assert.equal(out.maxParts, 2);
+});
+
+test("data: duplicates — highlight ignores case, blanks and secrets; remove keeps the first row and moves formulas", async () => {
+  const { duplicateCells, removeDuplicates } = await import("../static/js/sheets/data.js");
+  const cells = { A1: "Name", A2: "Rent", A3: "rent", A4: "Food", A5: { v: "Food", s: 1 }, A6: { v: "Food", s: 1 } };
+  const text = (c, r) => { const x = cells[String.fromCharCode(64 + c) + r]; return x == null ? "" : typeof x === "object" ? (x.s ? "••••••" : x.v) : x; };
+  assert.deepEqual([...duplicateCells(cells, { ca: 1, cb: 1, ra: 1, rb: 6 }, text)].sort(), ["A2", "A3"]);
+
+  const t2 = { A1: "Item", B1: "Amt", A2: "Rent", B2: "100", A3: "Food", B3: "50", A4: "rent", B4: "100", A5: "Fuel", B5: "=B4*2" };
+  const tx = (c, r) => String((t2[String.fromCharCode(64 + c) + r]) ?? "");
+  const res = removeDuplicates(t2, { ca: 1, cb: 2, ra: 1, rb: 5 }, [1, 2], true, tx);
+  assert.equal(res.removed, 1);
+  assert.equal(res.kept, 3);
+  const after = Object.fromEntries(res.changes.map((x) => [x.a, x.after]));
+  assert.equal(after.A4, "Fuel");
+  assert.equal(after.B4, "=B3*2"); // moved up one row, relative ref shifts
+  assert.equal(after.A5, undefined);
+  assert.ok(!("A1" in after)); // header untouched
+  // Only column A as the key: Rent/rent are duplicates regardless of B
+  assert.equal(removeDuplicates(t2, { ca: 1, cb: 2, ra: 1, rb: 5 }, [1], true, tx).removed, 1);
+  // A key with a secret cell is never a duplicate
+  const sec = { A1: { v: "x", s: 1 }, A2: { v: "x", s: 1 } };
+  assert.equal(removeDuplicates(sec, { ca: 1, cb: 1, ra: 1, rb: 2 }, [1], false, () => "••••••").removed, 0);
+});
+
+test("sort: custom sort by several levels", async () => {
+  const { sortByKeys } = await import("../static/js/sheets/sort.js");
+  const cells = { A1: "Food", B1: 50, A2: "Rent", B2: 900, A3: "Food", B3: 20, A4: "Rent", B4: 100 };
+  const val = (a) => cells[a];
+  const ch = sortByKeys(cells, { ca: 1, cb: 2, ra: 1, rb: 4 }, [{ c: 1, dir: "asc" }, { c: 2, dir: "desc" }], val);
+  const out = Object.fromEntries(ch.map((x) => [x.a, x.after]));
+  assert.deepEqual([out.A1, out.B1, out.A2, out.B2, out.A3, out.B3, out.A4, out.B4], ["Food", 50, "Food", 20, "Rent", 900, "Rent", 100]);
+});
