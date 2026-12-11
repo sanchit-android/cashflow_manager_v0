@@ -12,7 +12,7 @@ import { addr, parseAddr, numToCol, isErr, shiftFormula, fromSerial } from "./fo
 import { sortChanges, usedSize } from "./sort.js";
 import { hiddenRows, columnValues, activeColumns, rowIndex, rowAt } from "./filter.js";
 import { callAt, hintParts, nameAt, signature } from "./fnhelp.js";
-import { hasFmt, tidy, fillChanges, transpose, shiftCells, shiftKeys } from "./editing.js";
+import { hasFmt, tidy, fillChanges, transpose, shiftCells, shiftKeys, hideSpan, unhideNear, shiftList, unionSorted, fitWidth } from "./editing.js";
 
 const ROW_H = 28, HEAD_H = 26, ROWHEAD_W = 46, DEF_W = 104, OVERSCAN = 4;
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
@@ -58,7 +58,7 @@ export function mountGrid(host, opts) {
   const selEl = root.querySelector(".sg-sel"), curEl = root.querySelector(".sg-cur"), edit = root.querySelector(".sg-edit"), keys = root.querySelector(".sg-keys");
   const refsEl = root.querySelector(".sg-refs"), tipEl = root.querySelector(".sg-tip"), acEl = root.querySelector(".sg-ac");
 
-  const S = { cur: { c: 1, r: 1 }, anchor: { c: 1, r: 1 }, editing: false, enterMode: false, pt: null, ptDrag: false, bar: null, rows: 200, cols: 26, colX: [0], raf: 0, undo: [], redo: [], revealed: new Map(), clip: null, hidden: [], hiddenSet: new Set(), maxR: 0, filterDirty: true, hh: HEAD_H, hw: ROWHEAD_W };
+  const S = { cur: { c: 1, r: 1 }, anchor: { c: 1, r: 1 }, editing: false, enterMode: false, pt: null, ptDrag: false, bar: null, rows: 200, cols: 26, colX: [0], raf: 0, undo: [], redo: [], revealed: new Map(), clip: null, hidden: [], hiddenSet: new Set(), maxR: 0, filterDirty: true, fhidden: [], hideC: new Set(), hh: HEAD_H, hw: ROWHEAD_W };
   // View › Show and highlight options (per user, set by index.js): headings, gridlines, row & column highlight, eye protection.
   const V = { heads: true, grid: true, hl: false, eye: false };
 
@@ -68,14 +68,17 @@ export function mountGrid(host, opts) {
     S.rows = Math.min(100000, Math.max(200, maxR + 100, S.cur.r + 50));
     S.maxR = maxR;
     // Like Excel, the hidden set only changes when a filter is (re)applied, not on every edit.
-    if (S.filterDirty) { S.filterDirty = false; S.hidden = hiddenRows(tab.filter, maxR, shownText); S.hiddenSet = new Set(S.hidden); }
+    if (S.filterDirty) { S.filterDirty = false; S.fhidden = hiddenRows(tab.filter, maxR, shownText); }
+    // Rows off screen = filtered out + hidden by hand (Home › Rows and Columns › Hide, Ctrl+9).
+    S.hidden = unionSorted(S.fhidden, tab.hideRows); S.hiddenSet = new Set(S.hidden);
+    S.hideC = new Set(tab.hideCols || []);
     S.cols = Math.min(200, Math.max(26, maxC + 4, S.cur.c + 4));
     S.colX = [0, 0];
     for (let c = 1; c <= S.cols; c++) S.colX[c + 1] = S.colX[c] + width(c);
     inner.style.width = S.hw + S.colX[S.cols + 1] + "px";
     inner.style.height = S.hh + (S.rows - S.hidden.length) * ROW_H + "px";
   }
-  const width = (c) => (tab.widths && tab.widths[c]) || DEF_W;
+  const width = (c) => (S.hideC.has(c) ? 0 : (tab.widths && tab.widths[c]) || DEF_W); // a hidden column is 0 wide
   const cellAt = (a) => tab.cells[a];
   const x0 = (c) => S.hw + S.colX[c];
   const y0 = (r) => S.hh + rowIndex(S.hidden, r) * ROW_H;
@@ -127,7 +130,7 @@ export function mountGrid(host, opts) {
       }
       return `<div class="${cls}" ${css ? at.replace(/"$/, css + '"') : at}>${esc(shown)}</div>`;
     };
-    const block = (rs, ca, cb) => { let s = ""; for (const r of rs) for (let c = ca; c <= cb; c++) s += cellHtml(c, r); return s; };
+    const block = (rs, ca, cb) => { let s = ""; for (const r of rs) for (let c = ca; c <= cb; c++) if (!S.hideC.has(c)) s += cellHtml(c, r); return s; };
     body.innerHTML = block(rows, c0, c1);
     // Frozen panes: copies of the pinned rows / columns, moved with the scroll so they stay put on screen.
     frow.innerHTML = f.r ? block(frozenRows(f.r), c0, c1) : "";
@@ -137,11 +140,12 @@ export function mountGrid(host, opts) {
     const rowOn = (r) => r >= Math.min(S.cur.r, S.anchor.r) && r <= Math.max(S.cur.r, S.anchor.r);
     let fh = "";
     const gap = (r) => (r > 1 && S.hiddenSet.has(r - 1) ? " gap" : "");
-    for (let c = 1; c <= f.c; c++) fh += `<div class="sg-h${colOn(c) ? " on" : ""}${flt.has(c) ? " flt" : ""}" style="left:${x0(c)}px;top:0;width:${width(c)}px">${numToCol(c)}<span class="sg-rz" data-c="${c}"></span></div>`;
+    const gapc = (c) => (c > 1 && S.hideC.has(c - 1) ? " gap" : ""); // marks where hidden columns sit
+    for (let c = 1; c <= f.c; c++) if (!S.hideC.has(c)) fh += `<div class="sg-h${colOn(c) ? " on" : ""}${flt.has(c) ? " flt" : ""}${gapc(c)}" style="left:${x0(c)}px;top:0;width:${width(c)}px">${numToCol(c)}<span class="sg-rz" data-c="${c}"></span></div>`;
     for (const r of frozenRows(f.r)) fh += `<div class="sg-rh${rowOn(r) ? " on" : ""}${gap(r)}" style="top:${y0(r)}px">${r}</div>`;
     fhead.innerHTML = fh;
     let ch = "";
-    for (let c = c0; c <= c1; c++) ch += `<div class="sg-h${colOn(c) ? " on" : ""}${flt.has(c) ? " flt" : ""}" style="left:${x0(c)}px;width:${width(c)}px">${numToCol(c)}<span class="sg-rz" data-c="${c}"></span></div>`;
+    for (let c = c0; c <= c1; c++) if (!S.hideC.has(c)) ch += `<div class="sg-h${colOn(c) ? " on" : ""}${flt.has(c) ? " flt" : ""}${gapc(c)}" style="left:${x0(c)}px;width:${width(c)}px">${numToCol(c)}<span class="sg-rz" data-c="${c}"></span></div>`;
     colhead.innerHTML = ch;
     let rh = "";
     for (const r of rows) rh += `<div class="sg-rh${rowOn(r) ? " on" : ""}${gap(r)}" style="top:${y0(r)}px">${r}</div>`;
@@ -186,7 +190,9 @@ export function mountGrid(host, opts) {
     if (S.editing) commit();
     let r = S.cur.r; // step row by row so filtered-out rows are skipped
     for (let n = Math.abs(dr), d = Math.sign(dr); n > 0; n--) { let nr = r + d; while (S.hiddenSet.has(nr)) nr += d; if (nr < 1 || nr > 100000) break; r = nr; }
-    S.cur = { c: Math.max(1, Math.min(200, S.cur.c + dc)), r };
+    let c = S.cur.c; // and hidden columns
+    for (let n = Math.abs(dc), d = Math.sign(dc); n > 0; n--) { let nc = c + d; while (S.hideC.has(nc)) nc += d; if (nc < 1 || nc > 200) break; c = nc; }
+    S.cur = { c, r };
     if (!extend) S.anchor = { ...S.cur };
     if (S.cur.r > S.rows - 20 || S.cur.c > S.cols - 2) measure();
     ensureVisible(); schedule(); notifySelect();
@@ -340,6 +346,17 @@ export function mountGrid(host, opts) {
     schedule(); notifySelect();
     e.preventDefault();
   });
+  // Right-click a row or column header: select it (unless it's already in the selection), then the caller's menu.
+  inner.addEventListener("contextmenu", (e) => {
+    const h = e.target.closest(".sg-h,.sg-rh"); if (!h || !opts.onHeaderMenu) return;
+    e.preventDefault();
+    if (S.editing) commit();
+    const p = hit(e), sel = rangeAddr(), axis = h.classList.contains("sg-h") ? "c" : "r";
+    if (axis === "c" && !(p.c >= sel.ca && p.c <= sel.cb && sel.ra === 1)) { S.anchor = { c: p.c, r: 1 }; S.cur = { c: p.c, r: Math.max(1, S.rows - 100) }; }
+    if (axis === "r" && !(p.r >= sel.ra && p.r <= sel.rb && sel.ca === 1)) { S.anchor = { c: 1, r: p.r }; S.cur = { c: Math.max(1, S.cols - 4), r: p.r }; }
+    schedule(); notifySelect(); keys.focus({ preventScroll: true });
+    opts.onHeaderMenu(axis, e.clientX, e.clientY);
+  });
   // Keep focus in the cell editor / formula bar while pointing at cells.
   inner.addEventListener("mousedown", (e) => { if (e.target !== edit && pointing()) e.preventDefault(); });
   window.addEventListener("pointermove", onDrag);
@@ -349,6 +366,9 @@ export function mountGrid(host, opts) {
     if (!dragging) return; const p = hit(e); if (p.c !== S.cur.c || p.r !== S.cur.r) { S.cur = p; schedule(); notifySelect(); } }
   function onUp() { dragging = false; S.ptDrag = false; }
   inner.addEventListener("dblclick", (e) => {
+    const rz = e.target.closest(".sg-rz");
+    if (rz) { const c = +rz.dataset.c, sel = rangeAddr(), whole = sel.ra === 1 && sel.rb >= S.rows - 100; // Excel: double-click a column edge to AutoFit
+      autoFit(whole && c >= sel.ca && c <= sel.cb ? sel.ca : c, whole && c >= sel.ca && c <= sel.cb ? sel.cb : c); opts.onTrack && opts.onTrack("cols:autofit"); return; }
     if (e.target.closest(".sg-h,.sg-rh,.sg-corner")) return;
     const a = curAddr(), cell = cellAt(a);
     if (cell && typeof cell === "object" && cell.s) { S.revealed.set(a, Date.now() + 10000); schedule(); setTimeout(schedule, 10050); return; }
@@ -375,6 +395,8 @@ export function mountGrid(host, opts) {
       if (k === "d") { e.preventDefault(); fill("down"); return; }
       if (k === "f" || k === "h" || k === "g") { e.preventDefault(); opts.onFind && opts.onFind({ f: "find", h: "replace", g: "goto" }[k]); return; }
       if (k === "r") { e.preventDefault(); fill("right"); return; }
+      // Ctrl+9 / Ctrl+0 hide rows / columns; with Shift, unhide (e.code: Shift turns 9 into "(").
+      if ((e.code === "Digit9" || e.code === "Digit0") && opts.onHide) { e.preventDefault(); opts.onHide(e.code === "Digit9" ? "r" : "c", !e.shiftKey); return; }
       if (k === "arrowdown" || k === "arrowup" || k === "arrowleft" || k === "arrowright") { e.preventDefault(); jump(k, e.shiftKey); return; }
       return; // let copy / cut / paste events fire
     }
@@ -581,6 +603,8 @@ export function mountGrid(host, opts) {
     const op = { axis, at, n, del };
     const next = shiftCells(tab.cells, op, (raw) => rewrite(raw, op)), ch = [];
     for (const a of new Set([...Object.keys(tab.cells), ...Object.keys(next)])) ch.push({ a, before: tab.cells[a], after: next[a] });
+    const hk = axis === "r" ? "hideRows" : "hideCols", hl = shiftList(tab[hk], op);
+    if (JSON.stringify(hl) !== JSON.stringify(tab[hk])) { tab[hk] = hl; opts.onLayout && opts.onLayout(); }
     if (axis === "c") {
       const w = shiftKeys(tab.widths, op); tab.widths = w;
       const f = shiftKeys(tab.filter, op); if (JSON.stringify(f) !== JSON.stringify(tab.filter)) { tab.filter = f; S.filterDirty = true; opts.onLayout && opts.onLayout(); }
@@ -609,6 +633,60 @@ export function mountGrid(host, opts) {
     apply(ch);
     return ch.length / (range.cb - range.ca + 1);
   }
+  // Hide (on) or unhide the selected rows (axis "r") / columns ("c"). Returns how many changed; -1 = selection too big.
+  function hide(axis, on) {
+    if (opts.readOnly) return 0;
+    const sel = rangeAddr(), key = axis === "r" ? "hideRows" : "hideCols";
+    const a = axis === "r" ? sel.ra : sel.ca, b = axis === "r" ? sel.rb : sel.cb;
+    let n;
+    if (on) {
+      if (b - a + 1 > (axis === "r" ? 5000 : 150)) return -1;
+      const before = (tab[key] || []).length;
+      tab[key] = hideSpan(tab[key], a, b, true); n = (tab[key] || []).length - before;
+    } else {
+      const u = unhideNear(tab[key], a, b); n = u.shown.length;
+      if (n) tab[key] = u.list;
+    }
+    if (!n) return 0;
+    measure();
+    // The cursor can't stay on a hidden row / column: step to the next visible one (down / right first).
+    const hid = axis === "r" ? (i) => S.hiddenSet.has(i) : (i) => S.hideC.has(i), k2 = axis === "r" ? "r" : "c";
+    if (hid(S.cur[k2])) {
+      let i = S.cur[k2]; while (hid(i)) i++;
+      if (axis === "c" && i > 200) { i = S.cur[k2]; while (i > 1 && hid(i)) i--; }
+      S.cur = { ...S.cur, [k2]: i }; S.anchor = { ...S.cur };
+      measure();
+    }
+    ensureVisible(); schedule(); notifySelect();
+    opts.onLayout && opts.onLayout();
+    return n;
+  }
+  // Column width (Home › Rows and Columns › Column width…): every selected column, 40–600 px.
+  function setWidth(w) {
+    const { ca, cb } = rangeAddr(), next = { ...(tab.widths || {}) };
+    for (let c = ca; c <= Math.min(cb, 200); c++) if (w === DEF_W) delete next[c]; else next[c] = Math.max(40, Math.min(600, Math.round(w)));
+    tab.widths = next; measure(); ensureVisible(); schedule();
+    opts.onWidth && opts.onWidth();
+  }
+  // AutoFit: as wide as the longest shown text (secrets measure masked). An empty column goes back to the default width.
+  let mctx = null;
+  function autoFit(ca, cb) {
+    if (!mctx) mctx = document.createElement("canvas").getContext("2d");
+    const fam = getComputedStyle(body).fontFamily, next = { ...(tab.widths || {}) };
+    for (let c = ca; c <= Math.min(cb, S.cols); c++) {
+      const ws = [];
+      for (let r = 1; r <= S.maxR; r++) {
+        const cell = cellAt(addr(c, r)); if (cell == null || S.hiddenSet.has(r)) continue;
+        const t = shownText(c, r); if (!t) continue;
+        const o = typeof cell === "object" ? cell : {};
+        mctx.font = `${o.i ? "italic " : ""}${o.b ? 700 : 400} ${o.fs ? +o.fs * 1.2 : 13.5}px ${fam}`;
+        ws.push(mctx.measureText(t).width + 12 * (o.ind || 0));
+      }
+      if (ws.length) next[c] = fitWidth(ws); else delete next[c];
+    }
+    tab.widths = next; measure(); schedule();
+    opts.onWidth && opts.onWidth();
+  }
   function setFreeze(r, c) {
     if (r == null) { r = S.cur.r - 1; c = S.cur.c - 1; } // "up to the current cell"
     tab.freeze = r || c ? { r: Math.max(0, r | 0), c: Math.max(0, c | 0) } : undefined;
@@ -636,6 +714,8 @@ export function mountGrid(host, opts) {
     setMany(list) { if (opts.readOnly) return; apply(list.map(({ a, raw }) => { const before = cellAt(a); return { a, before, after: withRaw(before, raw) }; })); },
     select, setRaw, toggle, attachBar, mapCells, fill, insertDelete, undo,
     clearUndo() { S.undo = []; S.redo = []; }, copyText, paste, startEdit, sort, setFreeze, freeze: fz, setFilter,
+    hide, setWidth, autoFit: (ca, cb) => { if (ca == null) { const r = rangeAddr(); ca = r.ca; cb = r.cb; } autoFit(ca, Math.min(cb ?? ca, S.cols)); },
+    colWidth: (c) => (tab.widths && tab.widths[c]) || DEF_W,
     filterValues: (c) => columnValues(c, S.maxR, shownText),
     filterOf: (c) => (tab.filter && tab.filter[c] ? tab.filter[c].hide : []),
     filteredCount: () => activeColumns(tab.filter).length,

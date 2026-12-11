@@ -244,3 +244,10 @@ body:has(.sh-ed) .app-foot { display: none; }
 .sg.eye { --grid-head: color-mix(in srgb, #cce8c2 30%, var(--surface-2)); }
 .sh-ed:fullscreen { background: var(--bg, var(--surface)); padding: 8px 24px 0; box-sizing: border-box; }
 .sh-ed:fullscreen > * { margin-left: -24px; margin-right: -24px; }
+
+/* Hidden rows / columns (Home › Rows and Columns › Hide) and the header right-click menu. */
+.sg-h.gap { box-shadow: inset 2px 0 0 var(--accent); }
+.sg-h.gap.flt { box-shadow: inset 2px 0 0 var(--accent), inset 0 -3px 0 var(--accent); }
+.sh-hdrmenu button { display: flex; justify-content: space-between; gap: 18px; }
+.sh-kbd { font-variant-numeric: tabular-nums; }
+.sh-menu-sep { width: 100%; margin: 4px 0; border: 0; border-top: 1px solid var(--border); }

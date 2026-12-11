@@ -111,6 +111,19 @@ After P1 enabled tabs = File, Home, Formulas, Data, View. Since P2 (rows/columns
 - Tests: `ribbon: Data › Fill and Formulas › AutoSum share Home's menus…`. 109/109 pass, build OK.
 - **To check in a browser:** headings off with frozen panes, highlight with a range selected, eye tint in the dark theme, full screen in Safari.
 
+**Built 11 Dec (step 2: hide rows/columns, column width, AutoFit), not yet browser-checked:**
+- `tab.hideRows` / `tab.hideCols` (sorted numbers) in the encrypted tab record, apart from filters. On screen, hidden rows = filtered ∪ hidden by hand (`unionSorted`); a hidden column is 0 wide and isn't drawn. Arrow keys skip both. An accent line on the next header marks where hidden rows or columns sit.
+- Ways in: Home › Cells › Rows and Columns (Hide / Unhide rows and columns, Column width…, AutoFit column width), right-click on a row or column header (new Excel-style header menu, also has Insert / Delete), Ctrl+9 / Ctrl+0 to hide and Ctrl+Shift+9 / Ctrl+Shift+0 to unhide, double-click a column edge to AutoFit.
+- Unhide like Excel: select across the hidden ones. A selection just above/below (or left/right of) a hidden block also unhides it (`unhideNear`), since a hidden row can't be selected.
+- Insert/delete rows or columns shifts the hidden lists (`shiftList`). The .xlsx export writes `hidden="1"` on rows and columns. CSV keeps hidden rows, like Excel.
+- AutoFit measures the shown text with a canvas (font, bold, italic, size, indent). Secret cells are measured masked, so the width can't hint at the value. An empty column goes back to the default width.
+- **Bug fixed:** dragged column widths were never saved (`onWidth` copied the record's old `widths` back onto itself). It now reads the grid's live tab.
+- Hide/unhide is a layout change like Freeze: not on the undo stack ⬜. Sort skips hidden rows (as with filters). Duplicate tab doesn't copy hidden rows/columns yet ⬜.
+- Row height (dialog, drag, AutoFit) moved to the Wrap Text work: rows are a fixed 28 px in the layout, and wrap needs variable heights anyway.
+- Tracking: `sheets:rows:hide|rows:unhide|cols:hide|cols:unhide|cols:width|cols:autofit`.
+- Tests: `hide/unhide:` and `export: hidden rows and columns`. 111/111 pass, build OK.
+- **To check in a browser:** hide with frozen panes, the header menu position near the screen edges, Ctrl+0 on Mac (Cmd+0 is the browser's zoom reset), AutoFit with Nunito and bold.
+
 ---
 
 ## P2 — Home tab (primary)
@@ -144,7 +157,7 @@ After P1 enabled tabs = File, Home, Formulas, Data, View. Since P2 (rows/columns
 | Left / Centre / Right / Justify | 🟡 | Left/Centre/Right 🧪 (`cell.al`, click again to reset). Justify ⬜. |
 | Increase / Decrease indent | 🧪 | `cell.ind` 0–8. |
 | Orientation ▾ | ⏸ | Rotated text is rare in finance sheets. |
-| Wrap Text | ⬜ | Auto row height. |
+| Wrap Text | ⬜ | Auto row height. Brings variable row heights, and with them Row height… / AutoFit row height. |
 | Merge ▾ (merge & centre, merge across, unmerge) | ⬜ | Needs merged-range model in grid + formula refs. |
 
 ### Number
@@ -160,8 +173,8 @@ After P1 enabled tabs = File, Home, Formulas, Data, View. Since P2 (rows/columns
 |---|---|---|
 | Insert row / column (above, left) | 🧪 | Inserts as many as are selected. Refs shift (absolute too, like Excel), in this tab and in other tabs' `Tab!A1` refs; column widths and filters move. Also Insert › Cells (Insert tab now enabled). |
 | Delete row / column | 🧪 | Deleted single refs → `#REF!`; ranges shrink. Undo works, except when other tabs' formulas changed: then undo history is cleared and a notice says so ⬜ (cross-tab undo). |
-| Row height / column width (dialog), AutoFit | ⬜ | Drag-resize column exists. Row resize new. |
-| Hide / unhide rows and columns | ⬜ | Reuse filter's hidden-row rendering. |
+| Row height / column width (dialog), AutoFit | 🟡 | Column width dialog, AutoFit (menu, header menu, double-click the edge) 🧪. Drag-resize widths now save (were lost before). Row height ⬜: comes with Wrap Text (variable row heights). |
+| Hide / unhide rows and columns | 🧪 | `hideRows` / `hideCols` in the tab record. Ribbon, header right-click menu, Ctrl+9 / Ctrl+0 (+Shift to unhide). Kept in .xlsx export. Undo ⬜. |
 | Sheets ▾ (insert, rename, delete, move, hide, tab colour) | 🟡 | Same actions as the tab right-click menu; see "Tab management" below. |
 
 ### Tab management (right-click on a tab + Home › Sheets ▾)
@@ -172,7 +185,7 @@ Today: right-click or double-click a tab opens a small menu (`tabMenu()` in `ind
 | Right-click menu on tab | 🧪 | Exists. Restyle to match the ribbon menus; add keyboard (Shift+F10 / menu key). |
 | Rename | 🧪 | Exists (browser `prompt`). Upgrade to inline rename on double-click; double-click currently opens the menu. Block duplicate names (done) and characters Excel forbids (`\ / ? * [ ] :`) ⬜. |
 | Delete (with warning) | 🧪 | Exists (`confirm`, can't delete the last tab). Upgrade to v2 dialog naming any formulas in other tabs that point to it (they will show `#REF!`). |
-| Duplicate | 🧪 | Exists (Pro). Copies cells and widths only; also copy `freeze`, `filter`, colour ⬜. |
+| Duplicate | 🧪 | Exists (Pro). Copies cells and widths only; also copy `freeze`, `filter`, `hideRows`/`hideCols`, colour ⬜. |
 | Reorder: Move left / right | 🧪 | Exists in menu. |
 | Reorder: drag and drop | ⬜ | Drag a tab along the tab bar; drop indicator. |
 | Insert tab (also before/after this one) | 🟡 | ＋ button adds at the end; "Insert" in the menu ⬜. |
@@ -225,7 +238,7 @@ Today: right-click or double-click a tab opens a small menu (`tabMenu()` in `ind
 | Fill ▾ | 🧪 | Shared `fill` menu, same handlers as Home › Fill. |
 | Consolidate | ⏸ | |
 | Subtotal | ⬜ | Inserts SUBTOTAL rows by group; needs `SUBTOTAL()` function. |
-| Group / Ungroup rows & columns, Show / Hide Detail | ⬜ | Outline levels; after hide rows works. |
+| Group / Ungroup rows & columns, Show / Hide Detail | ⬜ | Outline levels; can build on `hideRows` / `hideCols` now. |
 | Get Data / Refresh All / Edit Links | ❌ | No external data in an E2E app. Permanently disabled. |
 | What-If Analysis (Goal Seek) | ⬜ | Goal Seek is useful for EMI/loan sheets. Scenario/Data table ⏸. |
 | AI Data Analysis | ❌ | Not in scope (no plaintext leaves the device). |
@@ -345,6 +358,7 @@ Charts, PivotTables, Consolidate, Split Window, Page Break Preview, Version hist
 | 4 Dec 2026 | Ribbon fits the width: `fit()` steps through compact levels c1–c4 (tighter spacing → big-button labels hidden → small-button labels hidden → smaller icons) until the active tab fits; labels stay as tooltips. |
 | 8 Dec 2026 | Ribbon fit, last step: if c4 still doesn't fit (the Home tab at 1440 px with the Assistant open did not), groups fold from the right into one icon ▾ button each (`.rb-group.fold`), which opens the group's own controls in a popup (`.rb-gpop`). After folding, labels come back while the tab still fits. Plain commands close the popup; menus and palettes opened from inside it work. Browser-checked from 1920 to 820 px. |
 | 11 Dec 2026 | Data / View step 1: Data › Show All, Reapply, Fill; Formulas › AutoSum; View › Show checkboxes, Highlight Row & Column, Eye Protection, Full Screen. Status fixes: Number format select 🟡, P3/P4 🟡. |
+| 11 Dec 2026 | Step 2: hide/unhide rows and columns (ribbon, header right-click menu, Ctrl+9/0), column width dialog, AutoFit; hidden rows/columns kept in .xlsx export. Fixed column widths not saving. Row height moved to Wrap Text. |
 
 ## Grid feel (Excel parity)
 

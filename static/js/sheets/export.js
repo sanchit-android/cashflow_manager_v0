@@ -47,6 +47,8 @@ function sheetXml(tab, valueOf) {
     if (!byRow.has(p.r)) byRow.set(p.r, []);
     byRow.get(p.r).push([p.c, a, raw]);
   }
+  const hideR = new Set(tab.hideRows || []), hideC = new Set(tab.hideCols || []); // hidden by hand stay hidden in Excel
+  for (const r of hideR) if (!byRow.has(r)) byRow.set(r, []);
   const rows = [...byRow.keys()].sort((x, y) => x - y).map((r) => {
     const cells = byRow.get(r).sort((x, y) => x[0] - y[0]).map(([, a, raw]) => {
       const s = String(raw);
@@ -61,10 +63,11 @@ function sheetXml(tab, valueOf) {
       if (typeof v === "boolean") return `<c r="${a}" t="b"><v>${v ? 1 : 0}</v></c>`;
       return `<c r="${a}" t="inlineStr"><is><t xml:space="preserve">${xml(s)}</t></is></c>`;
     }).join("");
-    return `<row r="${r}">${cells}</row>`;
+    return `<row r="${r}"${hideR.has(r) ? ' hidden="1"' : ""}>${cells}</row>`;
   }).join("");
-  const cols = Object.entries(tab.widths || {}).map(([c, w]) => [+c, w]).sort((a, b) => a[0] - b[0])
-    .map(([c, w]) => `<col min="${c}" max="${c}" width="${Math.round(w / 7)}" customWidth="1"/>`).join("");
+  const colNums = [...new Set([...Object.keys(tab.widths || {}).map(Number), ...hideC])].sort((a, b) => a - b);
+  const cols = colNums.map((c) => { const w = (tab.widths || {})[c];
+    return `<col min="${c}" max="${c}" width="${Math.round((w || 104) / 7)}"${w ? ' customWidth="1"' : ""}${hideC.has(c) ? ' hidden="1"' : ""}/>`; }).join("");
   return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">${cols ? `<cols>${cols}</cols>` : ""}<sheetData>${rows}</sheetData></worksheet>`;
 }
 
@@ -74,7 +77,7 @@ const safeName = (n, used) => {
   used.add(s.toLowerCase()); return s;
 };
 
-/** tabs: [{ id, name, cells, widths }]; valueOf(tabId, addr) gives computed values. */
+/** tabs: [{ id, name, cells, widths, hideRows, hideCols }]; valueOf(tabId, addr) gives computed values. */
 export function toXlsx(tabs, valueOf) {
   const used = new Set(), names = tabs.map((t) => safeName(t.name, used));
   const files = [

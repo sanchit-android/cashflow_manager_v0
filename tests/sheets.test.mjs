@@ -248,3 +248,36 @@ test("find/replace: reading order, options, secrets skipped", async () => {
   assert.equal(replaceText("Rent rent", "rent", "EMI", {}), "EMI EMI");
   assert.equal(replaceText("a.b", ".", "$&", {}), "a$&b"); // replacement is literal
 });
+
+test("hide/unhide: spans, unhide next to the selection, insert/delete shifts, union with filters", async () => {
+  const { hideSpan, unhideNear, shiftList, unionSorted, fitWidth } = await import("../static/js/sheets/editing.js");
+  assert.deepEqual(hideSpan(undefined, 5, 3, true), [3, 4, 5]);
+  assert.deepEqual(hideSpan([3, 4, 5, 9], 4, 9, false), [3]);
+  assert.equal(hideSpan([2], 2, 2, false), undefined);
+  // Selecting across hidden rows unhides only those inside
+  assert.deepEqual(unhideNear([3, 4, 8], 2, 5), { list: [8], shown: [3, 4] });
+  // A one-row selection just above or below hidden rows unhides that block (you can't select a hidden row)
+  assert.deepEqual(unhideNear([3, 4, 8], 2, 2), { list: [8], shown: [3, 4] });
+  assert.deepEqual(unhideNear([3, 4, 8], 5, 5), { list: [8], shown: [3, 4] });
+  assert.deepEqual(unhideNear([3, 4], 7, 7), { list: [3, 4], shown: [] });
+  // Insert 2 at row 3 moves rows 3+ down; deleting row 4 drops it and shifts the rest up
+  assert.deepEqual(shiftList([2, 3, 6], { at: 3, n: 2, del: false }), [2, 5, 8]);
+  assert.deepEqual(shiftList([2, 4, 6], { at: 4, n: 1, del: true }), [2, 5]);
+  assert.equal(shiftList([4], { at: 4, n: 1, del: true }), undefined);
+  assert.deepEqual(unionSorted([2, 7], [3, 7, 9]), [2, 3, 7, 9]);
+  assert.deepEqual(unionSorted([], undefined), []);
+  assert.equal(fitWidth([10]), 40);
+  assert.equal(fitWidth([100.2, 180.4]), 195);
+  assert.equal(fitWidth([2000]), 600);
+});
+
+test("export: hidden rows and columns stay hidden in the .xlsx", async () => {
+  const { toXlsx } = await import("../static/js/sheets/export.js");
+  const out = toXlsx([{ id: "t", name: "S", cells: { A1: "x", C5: "y" }, widths: { 1: 140 }, hideRows: [2, 5], hideCols: [3] }], (t, a) => ({ A1: "x", C5: "y" })[a]);
+  const bytes = out instanceof Uint8Array ? out : new Uint8Array(await out.arrayBuffer());
+  const text = new TextDecoder().decode(bytes);
+  assert.ok(text.includes('<row r="2" hidden="1"></row>'));
+  assert.ok(text.includes('<row r="5" hidden="1">'));
+  assert.ok(text.includes('<col min="1" max="1" width="20" customWidth="1"/>'));
+  assert.ok(text.includes('<col min="3" max="3" width="15" hidden="1"/>'));
+});

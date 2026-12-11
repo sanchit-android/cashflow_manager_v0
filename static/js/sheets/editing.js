@@ -159,6 +159,47 @@ export function shiftKeys(obj, op) {
   return Object.keys(out).length ? out : undefined;
 }
 
+// ---------- hide / unhide rows and columns ----------
+// tab.hideRows / tab.hideCols: sorted row / column numbers hidden by hand (separate from filters).
+const sortedUniq = (xs) => [...new Set(xs)].filter((x) => Number.isInteger(x) && x > 0).sort((p, q) => p - q);
+/** Hide (on) or show (!on) every index from a to b. Returns the new list, or undefined when empty. */
+export function hideSpan(list, a, b, on) {
+  const lo = Math.min(a, b), hi = Math.max(a, b), set = new Set(list || []);
+  for (let i = lo; i <= hi; i++) on ? set.add(i) : set.delete(i);
+  const out = sortedUniq([...set]);
+  return out.length ? out : undefined;
+}
+/**
+ * Unhide like Excel: the hidden indexes inside a..b. When there are none (you can't select a hidden
+ * row, so a one-row selection usually sits next to them), the hidden block just before a and just after b.
+ * Returns { list, shown: [indexes made visible] }.
+ */
+export function unhideNear(list, a, b) {
+  const lo = Math.min(a, b), hi = Math.max(a, b), set = new Set(list || []);
+  let shown = [...set].filter((i) => i >= lo && i <= hi);
+  if (!shown.length) {
+    for (let i = lo - 1; set.has(i); i--) shown.push(i);
+    for (let i = hi + 1; set.has(i); i++) shown.push(i);
+  }
+  for (const i of shown) set.delete(i);
+  const out = sortedUniq([...set]);
+  return { list: out.length ? out : undefined, shown: sortedUniq(shown) };
+}
+/** Move a hidden list through a row/column insert or delete (deleted indexes drop out). */
+export function shiftList(list, op) {
+  if (!list || !list.length) return list;
+  const out = sortedUniq(list.map((i) => moveIdx(i, op)).filter((i) => i != null));
+  return out.length ? out : undefined;
+}
+/** Sorted union of two sorted lists (filtered rows + rows hidden by hand). */
+export function unionSorted(a, b) {
+  if (!b || !b.length) return a || [];
+  if (!a || !a.length) return [...b];
+  return sortedUniq([...a, ...b]);
+}
+/** AutoFit: the width for a column whose shown texts measure as `widths` px (cell padding included), clamped like a drag-resize. */
+export const fitWidth = (widths, min = 40, max = 600) => Math.max(min, Math.min(max, Math.ceil(Math.max(0, ...widths) + 14)));
+
 // ---------- find / replace ----------
 const escRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 /** A RegExp for the query: whole = the entire cell must match. */

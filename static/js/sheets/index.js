@@ -16,7 +16,7 @@ const rawOf = (cell) => (cell && typeof cell === "object" ? cell.v : cell);
 const LOCK = '<svg viewBox="0 0 24 24" width="13" height="13" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>';
 const ago = (iso) => { if (!iso) return ""; const m = Math.round((Date.now() - new Date(iso)) / 60000); return m < 1 ? "just now" : m < 60 ? `${m} min ago` : m < 1440 ? `${Math.round(m / 60)} h ago` : new Date(iso).toLocaleDateString("en-IN", { day: "numeric", month: "short" }); };
 
-let ribbon = null, ctx, root, view = { book: null, tab: null }, grid = null, calc = null, saveTimers = new Map(), status = "saved", payCfg = null;
+let editorActions = {}, ribbon = null, ctx, root, view = { book: null, tab: null }, grid = null, calc = null, saveTimers = new Map(), status = "saved", payCfg = null;
 
 /** ctx: { store, ent, track, readXlsx, api, signedIn } */
 export function mountSheets(host, context) {
@@ -212,7 +212,7 @@ function openBook(bookId, tabId) {
   const getTab = (k) => {
     const list = tabsOf(view.book);
     const t = list.find((x) => x.id === k) || list.find((x) => x.data.name.toLowerCase() === String(k).toLowerCase());
-    return t ? { id: t.id, name: t.data.name, cells: t.data.cells || (t.data.cells = {}), widths: t.data.widths, freeze: t.data.freeze, filter: t.data.filter } : null;
+    return t ? { id: t.id, name: t.data.name, cells: t.data.cells || (t.data.cells = {}), widths: t.data.widths, freeze: t.data.freeze, filter: t.data.filter, hideRows: t.data.hideRows, hideCols: t.data.hideCols } : null;
   };
   calc = new Calc(getTab);
   root.innerHTML = `<section class="sh-ed">
@@ -241,13 +241,17 @@ function openBook(bookId, tabId) {
   grid = mountGrid(root.querySelector("#sh-grid"), {
     tab: t, calc,
     onChange: () => { const rec = tabRec(view.tab); rec.data.cells = getTab(view.tab).cells; queueSave(view.tab); if (ribbon) ribbon.setState(cellState(rec.data.cells[grid.current()])); },
-    onWidth: () => { const rec = tabRec(view.tab); rec.data.widths = getTab(view.tab).widths; queueSave(view.tab); },
+    // The grid replaces tab.widths on resize, so read its live tab (the record's copy is the old object).
+    onWidth: () => { const rec = tabRec(view.tab), w = grid.tabObj().widths; if (w && Object.keys(w).length) rec.data.widths = w; else delete rec.data.widths; queueSave(view.tab); },
     onLayout: () => {
       const rec = tabRec(view.tab), live = grid.tabObj();
-      for (const k of ["freeze", "filter"]) { if (live[k]) rec.data[k] = live[k]; else delete rec.data[k]; }
+      for (const k of ["freeze", "filter", "hideRows", "hideCols"]) { if (live[k]) rec.data[k] = live[k]; else delete rec.data[k]; }
       queueSave(view.tab); filterLabel();
     },
     onFind: (mode) => (mode === "goto" ? gotoDialog() : findDialog(mode)),
+    onHide: (axis, on) => hideCmd(axis, on),
+    onHeaderMenu: (axis, x, y) => headerMenu(axis, x, y),
+    onTrack: (e) => ctx.track && ctx.track("sheets:" + e),
     onSelect: (a, raw, cell, range) => {
       nameBox.textContent = range.label;
       if (document.activeElement !== formula) formula.value = cell && typeof cell === "object" && cell.s ? "" : raw;
@@ -401,6 +405,11 @@ function mountEditorRibbon(getTab) {
     "home.autosum.sum": autosum("SUM"), "home.autosum.avg": autosum("AVERAGE"), "home.autosum.count": autosum("COUNT"),
     "home.autosum.max": autosum("MAX"), "home.autosum.min": autosum("MIN"),
     "view.normal": () => grid.focus(),
+    // Hide / unhide, column width, AutoFit (Home › Cells › Rows and Columns; also the header right-click menu)
+    "home.rows.hide": () => hideCmd("r", true), "home.rows.unhide": () => hideCmd("r", false),
+    "home.cols.hide": () => hideCmd("c", true), "home.cols.unhide": () => hideCmd("c", false),
+    "home.cols.width": () => widthDialog(),
+    "home.cols.autofit": () => { grid.autoFit(); track("cols:autofit"); grid.focus(); },
     // Step 1 of the Data / View push (P3 / P4)
     "data.showAll": act(() => { if (!grid.filteredCount()) { notice("No filters to clear on this tab."); return; } grid.clearFilters(); track("filter:showall"); }),
     "data.reapply": act(() => { if (!grid.filteredCount()) { notice("No filters on this tab to reapply."); return; } grid.reapplyFilters(); filterLabel(); track("filter:reapply"); }),
@@ -416,6 +425,7 @@ function mountEditorRibbon(getTab) {
       ed.requestFullscreen().then(() => track("view:fullscreen"), () => notice("The browser didn't allow full screen."));
     },
   };
+  editorActions = actions;
   const setView = (k, on) => {
     viewPrefs = { ...viewPrefs, [k]: !!on }; saveView();
     applyView(); refresh(); grid.focus();
@@ -503,6 +513,51 @@ function findDialog(mode) {
 }
 
 // Go To (Ctrl+G): a cell like B12 or a range like A1:C20.
+// Hide (on) or unhide rows ("r") / columns ("c") at the selection: ribbon, header menu, Ctrl+9 / Ctrl+0 (+Shift).
+function hideCmd(axis, on) {
+  const n = grid.hide(axis, on), what = axis === "r" ? "row" : "column";
+  if (n === -1) notice(`That's too many ${what}s to hide at once: select fewer.`);
+  else if (!n && !on) notice(`No hidden ${what}s here. Select the ${what}s on both sides of the hidden ones, then unhide.`);
+  else if (n) ctx.track && ctx.track(`sheets:${axis === "r" ? "rows" : "cols"}:${on ? "hide" : "unhide"}`);
+  grid.focus();
+}
+
+function widthDialog() {
+  const { ca, cb } = grid.range(), col = (c) => addr(c, 1).replace(/\d+$/, "");
+  const back = modal(`<h2>Column width</h2><label class="sh-fd-row">Width in pixels <input id="cw-w" type="number" min="40" max="600" step="1" value="${grid.colWidth(ca)}"></label>
+    <p class="muted small">${ca === cb ? `Column ${col(ca)}` : `Columns ${col(ca)} to ${col(cb)}`}. 40 to 600; the default is 104.</p>
+    <p class="row"><button type="button" class="primary" id="cw-ok">OK</button><button type="button" id="cw-fit">AutoFit</button></p><p class="muted small" id="cw-msg"></p>`);
+  const inp = back.querySelector("#cw-w");
+  const ok = () => {
+    const w = Math.round(+inp.value);
+    if (!(w >= 40 && w <= 600)) { back.querySelector("#cw-msg").textContent = "Type a width from 40 to 600."; return; }
+    back.close(); grid.setWidth(w); ctx.track && ctx.track("sheets:cols:width");
+  };
+  back.querySelector("#cw-ok").onclick = ok;
+  back.querySelector("#cw-fit").onclick = () => { back.close(); grid.autoFit(); ctx.track && ctx.track("sheets:cols:autofit"); };
+  inp.onkeydown = (e) => { if (e.key === "Enter") { e.preventDefault(); ok(); } };
+  inp.select();
+}
+
+// Right-click on a row / column header: the Excel header menu. Each entry runs the same handler as the ribbon.
+function headerMenu(axis, x, y) {
+  document.querySelectorAll(".sh-hdrmenu").forEach((m) => m.remove());
+  const items = axis === "r"
+    ? [["home.rows.insert", "Insert rows above"], ["home.rows.delete", "Delete rows"], null, ["home.rows.hide", "Hide rows", "Ctrl+9"], ["home.rows.unhide", "Unhide rows", "Ctrl+Shift+9"]]
+    : [["home.cols.insert", "Insert columns left"], ["home.cols.delete", "Delete columns"], null, ["home.cols.width", "Column width…"], ["home.cols.autofit", "AutoFit column width"], null, ["home.cols.hide", "Hide columns", "Ctrl+0"], ["home.cols.unhide", "Unhide columns", "Ctrl+Shift+0"]];
+  const m = document.createElement("div");
+  m.className = "sh-menu rb-pop sh-hdrmenu"; m.setAttribute("role", "menu");
+  m.innerHTML = items.map((it) => (it ? `<button type="button" role="menuitem" data-mid="${it[0]}">${esc(it[1])}${it[2] ? `<span class="sh-kbd muted small">${it[2]}</span>` : ""}</button>` : '<hr class="sh-menu-sep">')).join("");
+  document.body.appendChild(m);
+  Object.assign(m.style, { position: "fixed", right: "auto", top: Math.min(y, innerHeight - m.offsetHeight - 8) + "px", left: Math.min(x, innerWidth - m.offsetWidth - 8) + "px" });
+  const close = () => { m.remove(); document.removeEventListener("pointerdown", out, true); document.removeEventListener("keydown", key, true); };
+  const out = (e) => { if (!m.contains(e.target)) close(); };
+  const key = (e) => { if (e.key === "Escape") { e.preventDefault(); close(); grid.focus(); } };
+  document.addEventListener("pointerdown", out, true); document.addEventListener("keydown", key, true);
+  m.querySelectorAll("[data-mid]").forEach((b) => (b.onclick = () => { close(); const f = editorActions[b.dataset.mid]; f && f(); }));
+  m.querySelector("button").focus();
+}
+
 function gotoDialog() {
   const back = modal(`<h2>Go to</h2><label class="sh-fd-row">Cell or range <input id="gt-a" placeholder="B12 or A1:C20" spellcheck="false" autocomplete="off"></label>
     <p class="row"><button type="button" class="primary" id="gt-ok">Go</button></p><p class="muted small" id="gt-msg"></p>`);
@@ -581,7 +636,7 @@ function switchTab(id) {
   view.tab = id;
   const b = bookRec(view.book); b.data.active = id;
   const t = tabRec(id);
-  grid.setTab({ id: t.id, name: t.data.name, cells: t.data.cells || (t.data.cells = {}), widths: t.data.widths, freeze: t.data.freeze, filter: t.data.filter });
+  grid.setTab({ id: t.id, name: t.data.name, cells: t.data.cells || (t.data.cells = {}), widths: t.data.widths, freeze: t.data.freeze, filter: t.data.filter, hideRows: t.data.hideRows, hideCols: t.data.hideCols });
   drawTabs(); grid.focus();
 }
 async function addTab() {

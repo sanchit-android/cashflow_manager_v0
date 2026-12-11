@@ -231,7 +231,7 @@ export const RIBBON = [
       { id: "home.fmt.plain", label: "Clear format", icon: "clear" },
     ] },
     { label: "Cells", items: [
-      { id: "home.rowsCols", label: "Rows and Columns", icon: "rowsCols", menu: [{ id: "home.rows.insert", label: "Insert row above" }, { id: "home.cols.insert", label: "Insert column left" }, { id: "home.rows.delete", label: "Delete row" }, { id: "home.cols.delete", label: "Delete column" }, { id: "home.rows.height", label: "Row height…" }, { id: "home.cols.width", label: "Column width…" }, { id: "home.rows.hide", label: "Hide / unhide" }] },
+      { id: "home.rowsCols", label: "Rows and Columns", icon: "rowsCols", menu: [{ id: "home.rows.insert", label: "Insert row above" }, { id: "home.cols.insert", label: "Insert column left" }, { id: "home.rows.delete", label: "Delete row" }, { id: "home.cols.delete", label: "Delete column" }, { id: "home.rows.height", label: "Row height…" }, { id: "home.cols.width", label: "Column width…" }, { id: "home.cols.autofit", label: "AutoFit column width" }, { id: "home.rows.hide", label: "Hide rows (Ctrl+9)" }, { id: "home.rows.unhide", label: "Unhide rows (Ctrl+Shift+9)" }, { id: "home.cols.hide", label: "Hide columns (Ctrl+0)" }, { id: "home.cols.unhide", label: "Unhide columns (Ctrl+Shift+0)" }] },
       { id: "home.sheets", label: "Sheets", icon: "sheets", menu: [{ id: "home.sheets.insert", label: "Insert tab" }, { id: "home.sheets.rename", label: "Rename tab" }, { id: "home.sheets.delete", label: "Delete tab" }, { id: "home.sheets.hide", label: "Hide tab" }, { id: "home.sheets.color", label: "Tab colour" }] },
     ] },
     { label: "Styles", items: [
